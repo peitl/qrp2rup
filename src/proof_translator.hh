@@ -99,6 +99,7 @@ public:
 		uint64_t num_core_merged_literal_reductions = 0;
 		uint64_t num_core_merge_steps = 0;
 		uint64_t num_core_variable_merges = 0;
+		uint64_t num_resolution_lemmas = 0;
 	} statistics;
 
 	unordered_map<OldVar, uint64_t> rfao_array_length;
@@ -121,6 +122,7 @@ public:
 		std::cout << "                merged reductions: " << statistics.num_core_merged_literal_reductions << std::endl;
 		std::cout << "Number of core merge steps:        " << statistics.num_core_merge_steps               << std::endl;
 		std::cout << "Number of core variable merges:    " << statistics.num_core_variable_merges           << std::endl;
+		std::cout << "Number of resolution lemmas:       " << statistics.num_resolution_lemmas              << std::endl;
 		std::cout << std::endl;
 		
 		vector<uint64_t> array_lengths;
@@ -235,6 +237,20 @@ public:
 	int translate_resolution_step(QRP_ClauseID parent_left,
 			QRP_ClauseID parent_right,
 			QRP_ClauseID resolvent);
+
+	/* Runs of plain resolution steps (no merges, no reductions) within one
+	 * proof line. Only the last resolvent of a run is written as a lemma:
+	 * with T_0 the run's first left parent and R_1..R_k its right parents,
+	 * the lemma T_k is RUP with hint R_k, ..., R_1 and conflict T_0, provided
+	 * no right parent contains a variable that was a pivot earlier in the
+	 * run. */
+	QRP_ClauseID run_end = 0;              // resolvent whose lemma is not yet written, 0 if none
+	GRAT_ClauseID run_base = 0;            // GRAT id of T_0
+	vector<GRAT_ClauseID> run_rights;      // GRAT ids of R_1..R_k
+	unordered_set<OldVar> run_pivots;      // pivot variables of the run
+	inline bool is_spare_id(QRP_ClauseID id) { return id == spare_QRP_IDs[0] || id == spare_QRP_IDs[1]; }
+	// write the lemma for run_end == id and close the run
+	void flush_run(QRP_ClauseID id);
 
 	size_t split_by_depth(vector<OldVar>& clause, uint32_t depth);
 

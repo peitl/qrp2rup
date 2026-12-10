@@ -622,6 +622,21 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 		++statistics.num_core_merge_steps;
 	}
 
+	/* A plain step only extends the current run of its proof line. Every
+	 * other step refers to its left parent's lemma, so a pending run ending
+	 * in the left parent is written first. So is a run that a right parent
+	 * would break by containing an earlier pivot variable of the run. */
+	bool plain = parent_right != 0 && merged_lits.empty() && reduced_lits.empty() && !shadcls.empty();
+	if (run_end != 0 && run_end == parent_left) {
+		bool breaks_run = !plain;
+		for (size_t i = 0; !breaks_run && i < clause_database[parent_right].size(); ++i) {
+			breaks_run = run_pivots.count(abs(clause_database[parent_right][i])) > 0;
+		}
+		if (breaks_run) {
+			flush_run(parent_left);
+		}
+	}
+
 	/* if there are any reduced literals, create the corresponding g_i variables
 	 * and update the countermodel circuits, else just print the shadow clause. */
 	if (!reduced_lits.empty()) {
@@ -1053,15 +1068,22 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 					gman.unit_sequence(merge_propagation_sequence_right);
 					gman.close_rup_lemma(get_grat_id[parent_right]);
 
-				} else {
-					rup.write_clause(shadcls);
-					qrat.write_clause(shadcls);
+					get_grat_id[resolvent] = -rup.num_clauses;
 
-					gman.open_rup_lemma(-rup.num_clauses);
-					gman.unit(get_grat_id[parent_right]);
-					gman.close_rup_lemma(get_grat_id[parent_left]);
+				} else {
+					// plain step: extend the run, start one if there is none
+					if (run_end == 0) {
+						run_base = get_grat_id[parent_left];
+					}
+					run_rights.push_back(get_grat_id[parent_right]);
+					run_pivots.insert(abs(pivot));
+					run_end = resolvent;
+					// intermediate resolvents live in the spare IDs; the
+					// last resolvent of a line is written right away
+					if (!is_spare_id(resolvent)) {
+						flush_run(resolvent);
+					}
 				}
-				get_grat_id[resolvent] = -rup.num_clauses;
 			}
 		} else {
 			get_grat_id[resolvent] = get_grat_id[parent_left];
@@ -1087,6 +1109,23 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 	}
 
 	return 0;
+}
+
+void ProofTranslator::flush_run(QRP_ClauseID id) {
+	vector<NewVar> shadcls = shadow(id);
+	rup.write_clause(shadcls);
+	qrat.write_clause(shadcls);
+
+	gman.open_rup_lemma(-rup.num_clauses);
+	gman.rev_unit_sequence(run_rights);
+	gman.close_rup_lemma(run_base);
+	get_grat_id[id] = -rup.num_clauses;
+	++statistics.num_resolution_lemmas;
+
+	run_end = 0;
+	run_base = 0;
+	run_rights.clear();
+	run_pivots.clear();
 }
 
 void ProofTranslator::pack_prop_sequence(OldVar var, bool pos) {
