@@ -1,0 +1,10 @@
+c exists a(1) forall x(2) exists y(3): y <-> (x xor a), (a or -y or -x)  TRUE (a=1, y=-x)
+p cnf 3 5
+e 1 0
+a 2 0
+e 3 0
+-3 2 1 0
+-3 -2 -1 0
+3 -2 1 0
+3 2 -1 0
+1 -3 -2 0

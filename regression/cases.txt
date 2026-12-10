@@ -6,9 +6,10 @@
 #                 xfail -- known failure; qrp2rup must at least fail loudly (nonzero exit)
 #                 reject -- the trace is invalid on purpose; qrp2rup must exit nonzero
 #
-# The trace of <formula> is cases/<formula>.qrp. All traces were produced by
-# qute cb09ab8 (= qute-internal 0451bf7) with default options and come from the
-# repro bundles in project-2027/ (sent by Stefan Szeider, Nov 2026).
+# The trace of <formula> is cases/<formula>.qrp. Unless noted otherwise, traces
+# were produced by qute cb09ab8 (= qute-internal 0451bf7) with default options
+# and come from the repro bundles in project-2027/ (sent by Stefan Szeider,
+# Nov 2026).
 
 # QDIMACS, from project-2027/repro-2026-11-20
 t1.qdimacs                 true   pass
@@ -17,6 +18,11 @@ t4.qdimacs                 true   pass
 t5.qdimacs                 true   pass
 f1.qdimacs                 false  pass
 f1-trailing.qdimacs        false  pass    # f1 with two unused lines after the empty clause, large IDs (B12)
+
+# QRP format, traces by DepQBF 6.03 with the options of the old depqbf-cert
+# (Q-resolution) and depqbf-cert-ld (long-distance) scripts
+f1-depqbf.qdimacs          false  pass
+t3-depqbf-ld.qdimacs       true   pass
 
 # QCIR, from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without the formula)
 test_5_5_L.pg-7.qcir       false  pass

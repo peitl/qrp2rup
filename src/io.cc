@@ -268,6 +268,10 @@ QRP_ClauseID ProofTranslator::read_proof_line(const char * line,
 	if (!proof_is_qrp) {
 		// record Qute clause/term flag
 		ctype = strtoul(tmp, &tmp, 10);
+	} else {
+		// a QRP proof has only one type of constraints: clauses for false
+		// formulas, terms for true ones
+		ctype = primary_type;
 	}
 
 	OldLit lit;
