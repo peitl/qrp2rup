@@ -86,8 +86,18 @@ bool ProofTranslator::translate() {
 
 	// the last empty constraint, but possibly not the only one (for enumeration proofs)
 	empty_constraint_id = empty_constraint_ids.back();
+
+	// the largest ID occurring in the proof, as a line or as a premise; lines
+	// after the last empty constraint can have larger IDs than it
+	QRP_ClauseID max_id = 0;
+	for (const auto& entry : parents_of) {
+		max_id = std::max(max_id, entry.first);
+		for (QRP_ClauseID parent : entry.second) {
+			max_id = std::max(max_id, parent);
+		}
+	}
 	// + 3: also make room for the two spare IDs (see spare_QRP_IDs below)
-	constraint_type.resize(empty_constraint_id+3, 0);
+	constraint_type.resize(max_id+3, 0);
 
 	clock_t end = clock();
 
@@ -97,8 +107,9 @@ bool ProofTranslator::translate() {
 	}
 
 	// used for intermediate learned constraints, every constraint must formally have an id
-	spare_QRP_IDs[0] = empty_constraint_id + 1;
-	spare_QRP_IDs[1] = empty_constraint_id + 2;
+	// they must not collide with any ID in the proof
+	spare_QRP_IDs[0] = max_id + 1;
+	spare_QRP_IDs[1] = max_id + 2;
 
 	// load the formula from the QDIMACS file, it's necessary in every case
 	matrix = read_qdimacs(); // sets have_formula accordingly

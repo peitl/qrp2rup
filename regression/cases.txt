@@ -16,6 +16,7 @@ t3.qdimacs                 true   pass
 t4.qdimacs                 true   pass
 t5.qdimacs                 true   pass
 f1.qdimacs                 false  pass
+f1-trailing.qdimacs        false  pass    # f1 with two unused lines after the empty clause, large IDs (B12)
 
 # QCIR, from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without the formula)
 test_5_5_L.pg-7.qcir       false  pass
