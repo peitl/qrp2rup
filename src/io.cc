@@ -231,8 +231,12 @@ unordered_map<QRP_ClauseID, QRP_ClauseID> ProofTranslator::find_core(
 							visited.insert(parent);
 						}
 					}
-				} if (pit->second.empty()) {
-					// axiom
+				} if (pit->second.empty() && !have_formula && sinks_of[current_id].size() == 1) {
+					/* axiom, seen for the first time (sinks_of gets one entry
+					 * per core it is in): without a formula file, the core
+					 * axioms are the formula clauses of the combined CNF.
+					 * With a formula file, num_cnf_clauses already counts the
+					 * matrix, and the axioms are part of it. */
 					num_cnf_clauses++;
 				}
 			}
