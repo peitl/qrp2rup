@@ -4,56 +4,72 @@
 #include <string>
 
 void GRATManager::open_proof() {
+	if (!enabled) return;
 	grat_proof.push_back(6);
 	grat_proof.push_back(0);
 }
 
 void GRATManager::unit_clause(GRAT_ClauseID clause) {
+	if (!enabled) return;
 	grat_proof.push_back(1);
 	grat_proof.push_back(clause);
 	grat_proof.push_back(0);
 }
 
 void GRATManager::unit_clauses(const vector<GRAT_ClauseID>& clauses) {
+	if (!enabled) return;
 	grat_proof.push_back(1);
 	grat_proof.insert(grat_proof.end(), clauses.begin(), clauses.end());
 	grat_proof.push_back(0);
 }
 
 void GRATManager::delete_clauses(const vector<GRAT_ClauseID>& clauses) {
+	if (!enabled) return;
 	grat_proof.push_back(2);
 	grat_proof.insert(grat_proof.end(), clauses.begin(), clauses.end());
 	grat_proof.push_back(0);
 }
 
 void GRATManager::open_rup_lemma(GRAT_ClauseID lemma) {
+	if (!enabled) return;
 	grat_proof.push_back(3);
 	grat_proof.push_back(lemma);
 }
 
 void GRATManager::unit(GRAT_ClauseID lemma) {
+	if (!enabled) return;
 	grat_proof.push_back(lemma);
 }
 
 void GRATManager::unit_sequence(const vector<GRAT_ClauseID>& clauses) {
+	if (!enabled) return;
 	grat_proof.insert(grat_proof.end(), clauses.begin(), clauses.end());
 }
 
 void GRATManager::rev_unit_sequence(const vector<GRAT_ClauseID>& clauses) {
+	if (!enabled) return;
 	grat_proof.insert(grat_proof.end(), clauses.rbegin(), clauses.rend());
 }
 
+void GRATManager::unit_range(vector<GRAT_ClauseID>::const_iterator begin, vector<GRAT_ClauseID>::const_iterator end) {
+	if (!enabled) return;
+	grat_proof.insert(grat_proof.end(), begin, end);
+}
+
 void GRATManager::close_rup_lemma(GRAT_ClauseID conflict) {
+	if (!enabled) return;
 	grat_proof.push_back(0);
 	grat_proof.push_back(conflict);
 }
 
 void GRATManager::conflict_clause(GRAT_ClauseID clause) {
+	if (!enabled) return;
 	grat_proof.push_back(5);
 	grat_proof.push_back(clause);
 }
 
 void GRATManager::dump_buffer() {
+	if (!enabled) return;
 	std::ofstream aux_grat(gratfile + std::to_string(auxiliary_files), std::ios::binary);
 	aux_grat.write((char*)&(*grat_proof.begin()), sizeof(GRAT_ClauseID) * grat_proof.size());
 	aux_grat.close();
@@ -81,6 +97,7 @@ void GRATManager::write_buffer_backwards(std::ofstream& grat, ClauseCNT total_cn
 }
 
 void GRATManager::write_grat_proof(ClauseCNT total_cnf_clauses) {
+	if (!enabled) return;
 	std::ofstream grat(gratfile, std::ios::binary);
 	write_buffer_backwards(grat, total_cnf_clauses);
 	while (auxiliary_files > 0) {

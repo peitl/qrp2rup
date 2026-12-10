@@ -14,8 +14,11 @@ class GRATManager {
 	size_t max_capacity;
 	uint32_t auxiliary_files = 0;
 	const string gratfile;
+	// a disabled manager records nothing and writes no file
+	const bool enabled;
 
-	GRATManager(string gratfile, size_t max_capacity) : max_capacity(max_capacity), gratfile(gratfile) {};
+	GRATManager(string gratfile, size_t max_capacity, bool enabled = true) :
+		max_capacity(max_capacity), gratfile(gratfile), enabled(enabled) {};
 
 	void open_proof();
 
@@ -31,6 +34,8 @@ class GRATManager {
 	void unit_sequence(const vector<GRAT_ClauseID>& clauses);
 	// specifies a sequence of clauses that become unit in reverse order during checking
 	void rev_unit_sequence(const vector<GRAT_ClauseID>& clauses);
+	// specifies the clauses in [begin, end) that become unit in this order
+	void unit_range(vector<GRAT_ClauseID>::const_iterator begin, vector<GRAT_ClauseID>::const_iterator end);
 	void close_rup_lemma(GRAT_ClauseID conflict);
 
 	void conflict_clause(GRAT_ClauseID clause);

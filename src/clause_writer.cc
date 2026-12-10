@@ -2,10 +2,12 @@
 
 template<typename T>
 void ClauseWriter::write_clause(const std::vector<T>& clause) {
-    for (T lit : clause) {
-        ofs << lit << " ";
+    if (enabled) {
+        for (T lit : clause) {
+            ofs << lit << " ";
+        }
+        ofs << "0\n";
     }
-    ofs << "0\n";
     ++num_clauses;
 }
 

@@ -15,9 +15,23 @@ class ClauseWriter {
 	public:
 	ofstream ofs; // clauses written to this file output stream
 	ClauseCNT num_clauses; // total number of clauses written by this writer
+	/* A disabled writer opens no file and writes nothing, but still counts the
+	 * clauses, so that IDs derived from num_clauses (GRAT) stay the same.
+	 * Note: in a chain w << a << b, only the first << is checked; the rest go
+	 * to ofs, which is not open when disabled, so they are dropped as well. */
+	const bool enabled;
 
-	ClauseWriter(const string& filename) : ofs(ofstream(filename)), num_clauses(0) {}
-	template <typename T> std::ostream& operator<<(const T& t) {return ofs << t;};
+	ClauseWriter(const string& filename, bool enabled = true) : num_clauses(0), enabled(enabled) {
+		if (enabled) {
+			ofs.open(filename);
+		}
+	}
+	template <typename T> std::ostream& operator<<(const T& t) {
+		if (enabled) {
+			ofs << t;
+		}
+		return ofs;
+	};
 
 	template <typename T> void write_clause(const vector<T>& clause);
 

@@ -1038,7 +1038,7 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 				// if there were merged literals, we need to distinguish cases
 				// based on the pivot in order to propagate everything
 				if (!merged_lits.empty()) {
-					rup.ofs << pivot << " "; rup.write_clause(shadcls);
+					rup << pivot << " "; rup.write_clause(shadcls);
 					qrat << pivot << " "; qrat.write_clause(shadcls);
 
 					gman.open_rup_lemma(-rup.num_clauses);
@@ -1097,7 +1097,7 @@ void ProofTranslator::pack_prop_sequence(OldVar var, bool pos) {
 		rup.write_clause<NewLit>({var, -out_var});
 		gman.open_rup_lemma(-rup.num_clauses);
 		// TODO: this insertion is not very neat, because it's not a full vector, same in the else branch
-		gman.grat_proof.insert(gman.grat_proof.end(), prop_pos[var].begin(), prop_pos[var].end() - 1);
+		gman.unit_range(prop_pos[var].begin(), prop_pos[var].end() - 1);
 		gman.close_rup_lemma(prop_pos[var].back());
 
 		prop_pos[var].clear();
@@ -1105,7 +1105,7 @@ void ProofTranslator::pack_prop_sequence(OldVar var, bool pos) {
 	} else {
 		rup.write_clause<NewLit>({-var, out_var});
 		gman.open_rup_lemma(-rup.num_clauses);
-		gman.grat_proof.insert(gman.grat_proof.end(), prop_neg[var].begin(), prop_neg[var].end() - 1);
+		gman.unit_range(prop_neg[var].begin(), prop_neg[var].end() - 1);
 		gman.close_rup_lemma(prop_neg[var].back());
 
 		prop_neg[var].clear();

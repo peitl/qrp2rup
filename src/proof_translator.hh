@@ -166,10 +166,13 @@ public:
 	inline NewVar get_fresh_variable() { return ++max_var; }
 	inline void discard_last_variable() { --max_var; }
 
-	ProofTranslator(const string& qrpfile, const string& qdimacs, int verbosity, bool extract_core, bool aig_strategy) :
-		rup(ClauseWriter(qrpfile + ".rup")),
-		qrat(ClauseWriter(qrpfile + ".qrat")),
-		gman(qrpfile + ".grat", GRAT_BUFFER_SIZE),
+	// write_rup, write_qrat, write_grat: whether to write the respective proof
+	// file; without the RUP proof, GRAT hints are not written either
+	ProofTranslator(const string& qrpfile, const string& qdimacs, int verbosity, bool extract_core, bool aig_strategy,
+			bool write_rup = true, bool write_qrat = true, bool write_grat = true) :
+		rup(qrpfile + ".rup", write_rup),
+		qrat(qrpfile + ".qrat", write_qrat),
+		gman(qrpfile + ".grat", GRAT_BUFFER_SIZE, write_rup && write_grat),
 		qrpfile(qrpfile),
 		qdimacs(qdimacs),
 		delinfo(true),

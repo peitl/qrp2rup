@@ -31,6 +31,9 @@ const string HELP_MESSAGE =
 		-v       increases verbosity\n\
 		-q       turns off all output\n\
 		--core   extracts the core proof into <qrp>.core\n\
+		--no-rup   do not write the RUP proof <qrp>.rup (nor GRAT hints)\n\
+		--no-qrat  do not write the QRAT proof <qrp>.qrat\n\
+		--no-grat  do not write the GRAT hints <qrp>.grat\n\
 		\n\
 		if no qrp file is given, it is assumed that qrp=<qdimacs>.qrp\
 "
@@ -47,6 +50,7 @@ int main(int argc, char** argv) {
 	int verbosity = 0;
 	bool extract_core = false;
 	bool aig_strategy = false;
+	bool write_rup = true, write_qrat = true, write_grat = true;
 
     for (int i = 1; i < argc; i++) {
         /*if (strcmp(argv[i], "-d") == 0) {
@@ -68,6 +72,12 @@ int main(int argc, char** argv) {
             verbosity = -1;
 		} else if (strcmp(argv[i], "--core") == 0) {
             extract_core = true;
+		} else if (strcmp(argv[i], "--no-rup") == 0) {
+			write_rup = false;
+		} else if (strcmp(argv[i], "--no-qrat") == 0) {
+			write_qrat = false;
+		} else if (strcmp(argv[i], "--no-grat") == 0) {
+			write_grat = false;
 		} else if (strcmp(argv[i], "--aig-strategy") == 0 || strcmp(argv[i], "-a") == 0) {
 			// AIGCircuit is only a stub (it still writes CNF clauses), so refuse
 			// instead of producing a broken certificate
@@ -116,7 +126,7 @@ int main(int argc, char** argv) {
 
     //delinfo = 1;
 
-	ProofTranslator pt(qrpfile, qdimacs, verbosity, extract_core, aig_strategy);
+	ProofTranslator pt(qrpfile, qdimacs, verbosity, extract_core, aig_strategy, write_rup, write_qrat, write_grat);
 	if (pt.translate()) {
 		return 0;
 	} else {
