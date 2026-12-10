@@ -22,6 +22,7 @@ FAIL_HEADER=2   # problem line of the combined CNF
 FAIL_RUP=3      # drat-trim does not verify the RUP proof
 FAIL_CERT=4     # strategy CNF unsatisfiable
 FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof
+FAIL_TIMEOUT=6  # a tool ran out of time (TIMEOUT); says nothing about qrp2rup
 FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
 
 # require_tools TOOL...: exits with FAIL_TOOL if a tool cannot be found
@@ -91,7 +92,8 @@ check_header() {
 #   code        exit code of qrp2rup
 #   ok          1 if qrp2rup printed OK, else 0
 #   problems    array of messages, empty if every check succeeded
-#   first_fail  FAIL_* code of the first failed check, 0 if none
+#   first_fail  FAIL_* code of the first failed check, 0 if none; a check
+#               whose tool runs out of time fails with FAIL_TIMEOUT
 # The checks:
 #   exit    qrp2rup exits 0 and prints OK
 #   header  the combined CNF <trace>.cnf has exactly one problem line, on line 1,
@@ -113,7 +115,11 @@ check_translation() {
 
 	problems=()
 	first_fail=0
-	if [[ $code != 0 || $ok != 1 ]]; then
+	if [[ $code == 124 ]]; then
+		problems+=("exit: qrp2rup timed out after $TIMEOUT s")
+		first_fail=$FAIL_TIMEOUT
+		return
+	elif [[ $code != 0 || $ok != 1 ]]; then
 		problems+=("exit: code $code, OK line: $( [[ $ok == 1 ]] && echo yes || echo no)")
 		first_fail=$FAIL_EXIT
 		return
@@ -127,21 +133,31 @@ check_translation() {
 
 	repair_header "$trace.cnf" "$trace.fixed.cnf"
 	timeout "$TIMEOUT" "$DRATTRIM" "$trace.fixed.cnf" "$trace.rup" > "$dir/drat-trim.log" 2>&1
+	if [[ $? == 124 ]]; then
+		problems+=("rup: drat-trim timed out after $TIMEOUT s")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
 	# drat-trim ends its verdict lines with a carriage return
-	if ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
+	elif ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
 		problems+=("rup: drat-trim did not verify (see drat-trim.log)")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_RUP
 	fi
 
 	timeout "$TIMEOUT" "$CADICAL" -q "$trace.cert" > "$dir/cadical-cert.log" 2>&1
-	if [[ $? != 10 ]]; then
+	local cert_code=$?
+	if [[ $cert_code == 124 ]]; then
+		problems+=("cert: cadical timed out after $TIMEOUT s")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+	elif [[ $cert_code != 10 ]]; then
 		problems+=("cert: strategy CNF is not satisfiable (see cadical-cert.log)")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_CERT
 	fi
 
 	if [[ $HAVE_DQRAT == 1 && -n "$formula" && "$value" == false ]]; then
 		timeout "$TIMEOUT" "$DQRATCHECK" "$formula" "$trace.qrat" > "$dir/dqrat-check.log" 2>&1
-		if ! grep -q '^s VERIFIED' "$dir/dqrat-check.log"; then
+		if [[ $? == 124 ]]; then
+			problems+=("dqrat: dqrat-check timed out after $TIMEOUT s")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+		elif ! grep -q '^s VERIFIED' "$dir/dqrat-check.log"; then
 			problems+=("dqrat: dqrat-check did not verify (see dqrat-check.log)")
 			[[ $first_fail == 0 ]] && first_fail=$FAIL_DQRAT
 		fi

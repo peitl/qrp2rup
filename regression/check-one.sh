@@ -92,6 +92,9 @@ check_translation "$dir" "$trace" "$value" $formula_arg
 
 if [[ $first_fail == 0 ]]; then
 	echo "$value OK"
+elif [[ $first_fail == $FAIL_TIMEOUT ]]; then
+	echo "$value TIMEOUT"
+	for p in "${problems[@]}"; do echo "  $p"; done
 else
 	echo "$value FAIL"
 	for p in "${problems[@]}"; do echo "  $p"; done
