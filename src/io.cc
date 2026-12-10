@@ -1,5 +1,6 @@
 #include "proof_translator.hh"
 #include <iomanip>
+#include <sstream>
 #include <stack>
 
 using std::ifstream;
