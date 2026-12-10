@@ -69,7 +69,10 @@ int main(int argc, char** argv) {
 		} else if (strcmp(argv[i], "--core") == 0) {
             extract_core = true;
 		} else if (strcmp(argv[i], "--aig-strategy") == 0 || strcmp(argv[i], "-a") == 0) {
-            aig_strategy = true;
+			// AIGCircuit is only a stub (it still writes CNF clauses), so refuse
+			// instead of producing a broken certificate
+			std::cout << "qrp2rup ERROR: " << argv[i] << " is not implemented yet" << std::endl;
+			exit(1);
 		} else if (strlen(argv[i]) == 0) {
 			std::cout << "qrp2rup WARNING: Skipping empty argument at possition " << i << std::endl;
 			continue;

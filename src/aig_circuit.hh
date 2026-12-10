@@ -11,7 +11,6 @@ using std::string;
 
 class AIGCircuit : public Circuit {
 	public:
-	ClauseCNT num_gates; 
 	ofstream ofs;
 
 	AIGCircuit(const string& filename) : ofs(ofstream(filename)) {};
