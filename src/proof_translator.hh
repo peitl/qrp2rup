@@ -194,7 +194,7 @@ public:
 	size_t parse_num_vars(const string& problem_line);
 
 	// returns a stream position at the and of the prefix (= beginning of the matrix)
-	std::streampos read_prefix(std::ifstream& qrp);
+	bool read_prefix(std::ifstream& qrp, std::streampos& matrix_begin);
 	vector<std::string> prefix_lines; // record the prefix so that it can be printed into the individual cores
 
 	// TODO generalize to return the ids of general sinks, so that partial derivations can be verified

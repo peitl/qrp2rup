@@ -25,15 +25,21 @@ f1-depqbf.qdimacs          false  pass
 t3-depqbf-ld.qdimacs       true   pass
 depqbf-weakening.qdimacs   true   pass    # DepQBF reduces an initial term less than qrp2rup's preventive reduction (found by fuzz.sh)
 
-# QCIR, from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without the formula)
+# QCIR, formulas from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without
+# the formula). Stefan's traces had a malformed prefix (B6/B7, a Qute tracer
+# bug); these traces were regenerated with qute 0451bf7 plus the fix in
+# project-2027/0001-Fix-the-prefix-in-proof-traces-when-auxiliary-variab.patch
 test_5_5_L.pg-7.qcir       false  pass
-5-5-6-8-3-31-EdAd.qcir     false  xfail   # B7: "primary reduction in c1"
-5-5-6-9-3-3-EdAd.qcir      false  xfail   # B6: trace cites nonexistent antecedent 1
-5-5-6-9-3-20-EdAd.qcir     false  xfail   # B7: "primary reduction in c1"
-5-5-6-10-3-7-EdAd.qcir     false  xfail   # B6: trace cites nonexistent antecedent 1
+5-5-6-8-3-31-EdAd.qcir     false  pass
+5-5-6-9-3-3-EdAd.qcir      false  pass
+5-5-6-9-3-20-EdAd.qcir     false  pass
+5-5-6-10-3-7-EdAd.qcir     false  pass
+# minimized from a qcir-fuzz.jar formula, trace by the fixed Qute
+glued-prefix-min.qcir      false  pass
 
-# Invalid traces, made by hand from t1 and t3; qrp2rup must reject them
+# Invalid traces (made by hand, or from buggy solvers); qrp2rup must reject them
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
 bad-reduce-nontrailing.qdimacs  true   reject   # step 8 reduces existential 1 while universal 2 (deeper) stays
 bad-nonhitting.qdimacs          true   reject   # initial term 3 = {-1} does not hit clause (1 -2)
 bad-no-empty-depqbf.qdimacs     false  reject   # f1-depqbf without its empty clause (QRP format)
+bad-glued-prefix.qcir           false  reject   # glued-prefix-min with the trace of unfixed Qute: constraint 1 glued onto the prefix line

@@ -1,0 +1,5 @@
+#QCIR-G14
+forall(1)
+exists(11)
+output(13)
+13 = and(-11, 1)

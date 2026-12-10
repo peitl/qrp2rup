@@ -39,7 +39,10 @@ bool ProofTranslator::translate() {
 	// size_t qbf_num_vars = parse_num_vars(problem_line);
 
 	// read the prefix and store quantifier types and depths of variables into var_data
-	std::streampos matrix_begin = read_prefix(qrp);
+	std::streampos matrix_begin;
+	if (!read_prefix(qrp, matrix_begin)) {
+		return false;
+	}
 
 	// BEGIN FIRST PASS ---------------------------------
 	

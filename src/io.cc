@@ -36,8 +36,12 @@ size_t ProofTranslator::parse_num_vars(const string& problem_line) {
 	return max_var;
 }
 
-std::streampos ProofTranslator::read_prefix(std::ifstream& qrp) {
-	std::streampos matrix_begin = qrp.tellg();
+/* Reads the quantifier prefix into var_data and sets matrix_begin to the
+ * position after it. Returns false (with a message) if the prefix is
+ * malformed: a line not ended by 0, tokens after the 0, or a variable
+ * quantified twice. */
+bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_begin) {
+	matrix_begin = qrp.tellg();
 	string line;
 	char last_qtype = 'x';
 	char qtype = 'y';
@@ -67,15 +71,29 @@ std::streampos ProofTranslator::read_prefix(std::ifstream& qrp) {
 		std::istringstream iss(line);
 		iss.ignore(2);
 
+		bool terminated = false;
 		while (iss >> var) {
-			if (var == 0)
+			if (var == 0) {
+				terminated = true;
 				break;
+			}
+			if (var_data.count(var)) {
+				std::cout << "ERROR: variable " << var << " is quantified twice in the prefix, in the line" << std::endl;
+				std::cout << line << std::endl;
+				return false;
+			}
 			if (var > max_var)
 				max_var = var;
 			var_data[var] = {last_qdepth, qtype == 'a'};
 		}
+		string rest;
+		if (!terminated || (iss >> rest)) {
+			std::cout << "ERROR: malformed prefix line (" << (terminated ? "tokens after the terminating 0" : "no terminating 0") << "):" << std::endl;
+			std::cout << line << std::endl;
+			return false;
+		}
 	}
-	return matrix_begin;
+	return true;
 }
 
 vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qrp,
