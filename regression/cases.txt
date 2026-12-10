@@ -35,3 +35,4 @@ test_5_5_L.pg-7.qcir       false  pass
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
 bad-reduce-nontrailing.qdimacs  true   reject   # step 8 reduces existential 1 while universal 2 (deeper) stays
 bad-nonhitting.qdimacs          true   reject   # initial term 3 = {-1} does not hit clause (1 -2)
+bad-no-empty-depqbf.qdimacs     false  reject   # f1-depqbf without its empty clause (QRP format)

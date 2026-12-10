@@ -58,7 +58,9 @@ bool ProofTranslator::translate() {
 		std::getline(qrp, result_line);
 		// 1: terms, universal is primary; 0: clauses, existential is primary
 		primary_type = is_SAT_proof(result_line) ? 1 : 0;
-		empty_constraint_ids.push_back(empty_constraint_id);
+		if (empty_constraint_id != 0) {
+			empty_constraint_ids.push_back(empty_constraint_id);
+		}
 	} else {
 		// this version also sets primary_type
 		empty_constraint_ids = parse_DAG_structure_Qute(qrp, parents_of);
