@@ -86,7 +86,8 @@ bool ProofTranslator::translate() {
 
 	// the last empty constraint, but possibly not the only one (for enumeration proofs)
 	empty_constraint_id = empty_constraint_ids.back();
-	constraint_type.resize(empty_constraint_id+1, 0);
+	// + 3: also make room for the two spare IDs (see spare_QRP_IDs below)
+	constraint_type.resize(empty_constraint_id+3, 0);
 
 	clock_t end = clock();
 
@@ -250,6 +251,7 @@ bool ProofTranslator::translate() {
 				temporary_parent_left = parent_left;
 				while (i < parents_right.size() - 1) {
 					temporary_resolvent = spare_QRP_IDs[spare_QRP_ID_idx];
+					constraint_type[temporary_resolvent] = ctype;
 					spare_QRP_ID_idx = 1 - spare_QRP_ID_idx;
 					// compute resolution of temporary_parent_left and parents_right[i]
 					// into clause_database[temporary_resolvent]
@@ -1131,6 +1133,9 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 		// rerouted.
 		
 		QRP_ClauseID reduct_id = spare_QRP_IDs[0];
+		// translate_resolution_step reads the type of the reduct to decide
+		// which literals are primary, so it must be set
+		constraint_type[reduct_id] = constraint_type[current_id];
 
 		// resolving with an empty constraint is in fact reduction
 		clause_database[reduct_id] = resolve(clause_database[current_id], {}, constraint_type[current_id]);
