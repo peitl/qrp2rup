@@ -1,0 +1,6 @@
+c forall x exists y (x <-> y)  TRUE
+p cnf 2 2
+a 1 0
+e 2 0
+-1 2 0
+1 -2 0

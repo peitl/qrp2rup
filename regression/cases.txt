@@ -4,6 +4,7 @@
 #   truth value:  true | false
 #   expectation:  pass  -- qrp2rup must translate the trace and every check must succeed
 #                 xfail -- known failure; qrp2rup must at least fail loudly (nonzero exit)
+#                 reject -- the trace is invalid on purpose; qrp2rup must exit nonzero
 #
 # The trace of <formula> is cases/<formula>.qrp. All traces were produced by
 # qute cb09ab8 (= qute-internal 0451bf7) with default options and come from the
@@ -22,3 +23,8 @@ test_5_5_L.pg-7.qcir       false  pass
 5-5-6-9-3-3-EdAd.qcir      false  xfail   # B6: trace cites nonexistent antecedent 1
 5-5-6-9-3-20-EdAd.qcir     false  xfail   # B7: "primary reduction in c1"
 5-5-6-10-3-7-EdAd.qcir     false  xfail   # B6: trace cites nonexistent antecedent 1
+
+# Invalid traces, made by hand from t1 and t3; qrp2rup must reject them
+bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
+bad-reduce-nontrailing.qdimacs  true   reject   # step 8 reduces existential 1 while universal 2 (deeper) stays
+bad-nonhitting.qdimacs          true   reject   # initial term 3 = {-1} does not hit clause (1 -2)

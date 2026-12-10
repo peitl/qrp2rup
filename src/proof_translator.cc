@@ -228,7 +228,9 @@ bool ProofTranslator::translate() {
 
 		if (parent_left == 0) {
 			// input clause / initial term
-			record_axiom(current_id);
+			if (!record_axiom(current_id)) {
+				return false;
+			}
 			if (!have_formula) {
 				/* we don't have a separate formula file (probably because using QCIR)
 				 * so we have to log axioms. We do it like this:
@@ -244,6 +246,7 @@ bool ProofTranslator::translate() {
 				// reduction step
 				if (translate_resolution_step(parent_left, 0, current_id) != 0) {
 					std::cout << "the failed step was a reduction step" << std::endl;
+					return false;
 				}
 			} else {
 				size_t i = 0;
@@ -542,7 +545,11 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 		copy_phases(parent_left, resolvent);
 		copy_phases(parent_right, resolvent);
 	} else {
-		check_reduction(clause_database[parent_left], clause_database[resolvent], reduced_lits, constraint_type[resolvent]);
+		int32_t reduction_ok = check_reduction(clause_database[parent_left], clause_database[resolvent], reduced_lits, constraint_type[resolvent]);
+		if (reduction_ok != 1) {
+			std::cout << "Failed reduction step with id " << resolvent << " (error code " << reduction_ok << ")" << std::endl;
+			return -1;
+		}
 		copy_phases(parent_left, resolvent);
 	}
 
@@ -1110,14 +1117,16 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 				}
 				if (current_lit > clause.size()) {
 					// TODO: implement some incomplete heuristic in order to attempt to recover the satisfying assignment
+					// without that, the RUP lemma for this term would be invalid
+					std::cout << "ERROR: Non-hitting initial term with the id " << current_id << std::endl;
 					if (verbosity > 1) {
-						std::cout << "WARNING: Non-hitting initial term with the id " << current_id << std::endl;
 						std::cout << "Unsatisfied clause no. " << clause_idx << " is:" << std::endl;
 						for (auto lit : clause) {
 							std::cout << lit << " ";
 						}
 						std::cout << std::endl;
 					}
+					return false;
 				}
 			}
 			current_clause += clause.size() + 1;
@@ -1140,7 +1149,10 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 		// resolving with an empty constraint is in fact reduction
 		clause_database[reduct_id] = resolve(clause_database[current_id], {}, constraint_type[current_id]);
 
-		translate_resolution_step(current_id, 0, reduct_id);
+		if (translate_resolution_step(current_id, 0, reduct_id) != 0) {
+			std::cout << "the failed step was the reduction of the initial term with id " << current_id << std::endl;
+			return false;
+		}
 
 		clause_database[current_id] = clause_database[reduct_id];
 		get_grat_id[current_id] = get_grat_id[reduct_id];
@@ -1488,7 +1500,7 @@ int32_t ProofTranslator::check_reduction(vector<OldLit>& premise, vector<OldLit>
 			if (var_data[var].type == primary_type) {
 				return 0;
 			} else if (var_data[var].depth <= max_primary_depth) {
-				return 1;
+				return -1;
 			}
 			reduced_lits.push_back(lit);
 		}

@@ -14,7 +14,8 @@
 #   dqrat   for false QDIMACS cases only, and only if dqrat-check is found:
 #           dqrat-check verifies <trace>.qrat against the formula
 #
-# For an xfail case, qrp2rup is expected to fail with a nonzero exit code.
+# For an xfail case (known bug) or a reject case (invalid trace), qrp2rup is
+# expected to fail with a nonzero exit code and no OK line.
 # An xfail case that passes is reported as XPASS and counts as a failure, so
 # that cases.txt gets updated.
 #
@@ -133,7 +134,15 @@ while read -r name value expect rest; do
 		fi
 	fi
 
-	if [[ "$expect" == xfail ]]; then
+	if [[ "$expect" == reject ]]; then
+		if [[ $code != 0 && $ok == 0 ]]; then
+			echo "PASS   $name  (rejected)"
+			((num_pass++))
+		else
+			echo "FAIL   $name  (invalid trace not rejected: exit code $code, OK line: $( [[ $ok == 1 ]] && echo yes || echo no))"
+			((num_fail++))
+		fi
+	elif [[ "$expect" == xfail ]]; then
 		if [[ ${#problems[@]} == 0 ]]; then
 			echo "XPASS  $name  (passes now: update cases.txt)"
 			((num_fail++))
