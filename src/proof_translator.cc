@@ -277,7 +277,7 @@ bool ProofTranslator::translate() {
 						std::cout << "parent_right: " << parents_right[i] <<
 							" (" << (i+2) << ordinal_suffix(i+2) <<
 							" in that derivation)" << std::endl;
-						return result;
+						return false;
 					}
 
 					++i;
@@ -292,7 +292,7 @@ bool ProofTranslator::translate() {
 					std::cout << "parent_right: " << parents_right[i] <<
 						" (" << (i+2) << ordinal_suffix(i+2) <<
 						" in that derivation)" << std::endl;
-					return result;
+					return false;
 				}
 
 				if (temporary_parent_left != parent_left) {

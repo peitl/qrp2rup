@@ -120,6 +120,7 @@ int main(int argc, char** argv) {
 		remove((qrpfile + ".rup").c_str());
 		remove((qrpfile + ".grat").c_str());
 		remove((qrpfile + ".cert").c_str());
+		remove((qrpfile + ".qrat").c_str());
 		return 1;
 	}
 }
