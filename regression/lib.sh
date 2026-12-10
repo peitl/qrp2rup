@@ -1,0 +1,144 @@
+# Shared code of the regression scripts; source it, do not run it.
+#
+# Tool paths can be overridden from the environment:
+#   QRP2RUP     (default: the qrp2rup binary in the repository root)
+#   DRATTRIM    (default: drat-trim)
+#   CADICAL     (default: cadical)
+#   DQRATCHECK  (default: dqrat-check; the dqrat check is skipped if not found)
+#   TIMEOUT     (default: 60, seconds per tool call)
+
+REGRESSION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+QRP2RUP="${QRP2RUP:-$REGRESSION_DIR/../qrp2rup}"
+DRATTRIM="${DRATTRIM:-drat-trim}"
+CADICAL="${CADICAL:-cadical}"
+DQRATCHECK="${DQRATCHECK:-dqrat-check}"
+TIMEOUT="${TIMEOUT:-60}"
+
+# Exit codes of check-one.sh, also used for the first failed check below.
+# Distinct codes let qbfdd.py keep the kind of failure while minimizing.
+FAIL_EXIT=1     # qrp2rup failed or did not print OK
+FAIL_HEADER=2   # problem line of the combined CNF
+FAIL_RUP=3      # drat-trim does not verify the RUP proof
+FAIL_CERT=4     # strategy CNF unsatisfiable
+FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof
+FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
+
+# require_tools TOOL...: exits with FAIL_TOOL if a tool cannot be found
+require_tools() {
+	local tool
+	for tool in "$@"; do
+		if ! command -v "$tool" > /dev/null; then
+			echo "ERROR: cannot find $tool" >&2
+			exit $FAIL_TOOL
+		fi
+	done
+}
+
+# sets HAVE_DQRAT to 1 if dqrat-check is available, else to 0 (with a note)
+detect_dqrat() {
+	HAVE_DQRAT=1
+	if ! command -v "$DQRATCHECK" > /dev/null; then
+		HAVE_DQRAT=0
+		echo "NOTE: $DQRATCHECK not found, skipping the dqrat check"
+	fi
+}
+
+# repair_header CNF OUT: writes CNF with all problem lines replaced by one
+# correct problem line, so that the rup check does not depend on the header check
+repair_header() {
+	awk '
+		/^c/ || /^p/ { next }
+		NF > 0 {
+			nclauses++
+			lines[nclauses] = $0
+			for (i = 1; i <= NF; i++) { v = ($i < 0 ? -$i : $i); if (v > maxvar) maxvar = v }
+		}
+		END {
+			print "p cnf " maxvar + 0 " " nclauses + 0
+			for (i = 1; i <= nclauses; i++) print lines[i]
+		}' "$1" > "$2"
+}
+
+# check_header CNF: prints nothing and returns 0 if the header is fine,
+# otherwise prints the problem
+check_header() {
+	awk '
+		/^c/ { next }
+		/^p/ {
+			np++
+			if (NR != 1) { msg = msg sep "problem line on line " NR; sep = "; "; bad = 1 }
+			if (np == 1) declared = $4
+			next
+		}
+		NF > 0 { nclauses++ }
+		END {
+			if (np != 1) { msg = msg sep np " problem lines"; sep = "; "; bad = 1 }
+			if (declared != nclauses) { msg = msg sep "header says " declared " clauses, file has " nclauses; bad = 1 }
+			if (bad) print msg
+			exit bad
+		}' "$1"
+}
+
+# check_translation DIR TRACE VALUE [FORMULA]
+#
+# Runs qrp2rup on TRACE (with FORMULA if given) and checks its outputs; logs
+# go to DIR. VALUE is the truth value of the formula (true or false). Sets:
+#   code        exit code of qrp2rup
+#   ok          1 if qrp2rup printed OK, else 0
+#   problems    array of messages, empty if every check succeeded
+#   first_fail  FAIL_* code of the first failed check, 0 if none
+# The checks:
+#   exit    qrp2rup exits 0 and prints OK
+#   header  the combined CNF <trace>.cnf has exactly one problem line, on line 1,
+#           and its clause count matches the number of clauses in the file
+#   rup     drat-trim verifies <trace>.rup against the combined CNF (with its
+#           header repaired, so that this check is independent of the previous),
+#           i.e. the combined CNF (formula + strategy) is unsatisfiable: the
+#           strategy wins
+#   cert    the strategy CNF <trace>.cert on its own is satisfiable (sanity check
+#           against a vacuous, inconsistent strategy)
+#   dqrat   for false formulas given as a formula file only, and only if
+#           dqrat-check is found: dqrat-check verifies <trace>.qrat
+check_translation() {
+	local dir="$1" trace="$2" value="$3" formula="$4"
+
+	timeout "$TIMEOUT" "$QRP2RUP" -v "$trace" $formula > "$dir/qrp2rup.log" 2>&1
+	code=$?
+	grep -q '^OK$' "$dir/qrp2rup.log" && ok=1 || ok=0
+
+	problems=()
+	first_fail=0
+	if [[ $code != 0 || $ok != 1 ]]; then
+		problems+=("exit: code $code, OK line: $( [[ $ok == 1 ]] && echo yes || echo no)")
+		first_fail=$FAIL_EXIT
+		return
+	fi
+
+	local h
+	if ! h="$(check_header "$trace.cnf")"; then
+		problems+=("header: $h")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_HEADER
+	fi
+
+	repair_header "$trace.cnf" "$trace.fixed.cnf"
+	timeout "$TIMEOUT" "$DRATTRIM" "$trace.fixed.cnf" "$trace.rup" > "$dir/drat-trim.log" 2>&1
+	# drat-trim ends its verdict lines with a carriage return
+	if ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
+		problems+=("rup: drat-trim did not verify (see drat-trim.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_RUP
+	fi
+
+	timeout "$TIMEOUT" "$CADICAL" -q "$trace.cert" > "$dir/cadical-cert.log" 2>&1
+	if [[ $? != 10 ]]; then
+		problems+=("cert: strategy CNF is not satisfiable (see cadical-cert.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_CERT
+	fi
+
+	if [[ $HAVE_DQRAT == 1 && -n "$formula" && "$value" == false ]]; then
+		timeout "$TIMEOUT" "$DQRATCHECK" "$formula" "$trace.qrat" > "$dir/dqrat-check.log" 2>&1
+		if ! grep -q '^s VERIFIED' "$dir/dqrat-check.log"; then
+			problems+=("dqrat: dqrat-check did not verify (see dqrat-check.log)")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_DQRAT
+		fi
+	fi
+}
