@@ -1,0 +1,24 @@
+# Regression cases for regression/run.sh
+#
+# Each line: <formula file in cases/> <truth value> <expectation>
+#   truth value:  true | false
+#   expectation:  pass  -- qrp2rup must translate the trace and every check must succeed
+#                 xfail -- known failure; qrp2rup must at least fail loudly (nonzero exit)
+#
+# The trace of <formula> is cases/<formula>.qrp. All traces were produced by
+# qute cb09ab8 (= qute-internal 0451bf7) with default options and come from the
+# repro bundles in project-2027/ (sent by Stefan Szeider, Nov 2026).
+
+# QDIMACS, from project-2027/repro-2026-11-20
+t1.qdimacs                 true   pass
+t3.qdimacs                 true   pass
+t4.qdimacs                 true   pass
+t5.qdimacs                 true   pass
+f1.qdimacs                 false  pass
+
+# QCIR, from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without the formula)
+test_5_5_L.pg-7.qcir       false  pass
+5-5-6-8-3-31-EdAd.qcir     false  xfail   # B7: "primary reduction in c1"
+5-5-6-9-3-3-EdAd.qcir      false  xfail   # B6: trace cites nonexistent antecedent 1
+5-5-6-9-3-20-EdAd.qcir     false  xfail   # B7: "primary reduction in c1"
+5-5-6-10-3-7-EdAd.qcir     false  xfail   # B6: trace cites nonexistent antecedent 1
