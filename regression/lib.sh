@@ -6,6 +6,7 @@
 #   CADICAL     (default: cadical)
 #   DQRATCHECK  (default: dqrat-check; the dqrat check is skipped if not found)
 #   TIMEOUT     (default: 60, seconds per tool call)
+#   DQRAT=0     skip the dqrat check
 
 REGRESSION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QRP2RUP="${QRP2RUP:-$REGRESSION_DIR/../qrp2rup}"
@@ -34,10 +35,14 @@ require_tools() {
 	done
 }
 
-# sets HAVE_DQRAT to 1 if dqrat-check is available, else to 0 (with a note)
+# sets HAVE_DQRAT to 1 if dqrat-check is available and not switched off with
+# DQRAT=0, else to 0 (with a note)
 detect_dqrat() {
 	HAVE_DQRAT=1
-	if ! command -v "$DQRATCHECK" > /dev/null; then
+	if [[ "$DQRAT" == 0 ]]; then
+		HAVE_DQRAT=0
+		echo "NOTE: DQRAT=0, skipping the dqrat check"
+	elif ! command -v "$DQRATCHECK" > /dev/null; then
 		HAVE_DQRAT=0
 		echo "NOTE: $DQRATCHECK not found, skipping the dqrat check"
 	fi
