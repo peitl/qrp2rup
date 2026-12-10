@@ -4,6 +4,7 @@
 #   QRP2RUP     (default: the qrp2rup binary in the repository root)
 #   DRATTRIM    (default: drat-trim)
 #   CADICAL     (default: cadical)
+#   GRATCHK     (default: gratchk)
 #   DQRATCHECK  (default: dqrat-check; the dqrat check is skipped if not found)
 #   TIMEOUT     (default: 60, seconds per tool call)
 #   DQRAT=0     skip the dqrat check
@@ -12,6 +13,7 @@ REGRESSION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QRP2RUP="${QRP2RUP:-$REGRESSION_DIR/../qrp2rup}"
 DRATTRIM="${DRATTRIM:-drat-trim}"
 CADICAL="${CADICAL:-cadical}"
+GRATCHK="${GRATCHK:-gratchk}"
 DQRATCHECK="${DQRATCHECK:-dqrat-check}"
 TIMEOUT="${TIMEOUT:-60}"
 
@@ -23,6 +25,7 @@ FAIL_RUP=3      # drat-trim does not verify the RUP proof
 FAIL_CERT=4     # strategy CNF unsatisfiable
 FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof
 FAIL_TIMEOUT=6  # a tool ran out of time (TIMEOUT); says nothing about qrp2rup
+FAIL_GRAT=7     # gratchk does not verify the GRAT hints
 FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
 
 # require_tools TOOL...: exits with FAIL_TOOL if a tool cannot be found
@@ -102,6 +105,8 @@ check_header() {
 #           header repaired, so that this check is independent of the previous),
 #           i.e. the combined CNF (formula + strategy) is unsatisfiable: the
 #           strategy wins
+#   grat    gratchk verifies the GRAT hints <trace>.grat for the RUP proof
+#           (against the same repaired combined CNF)
 #   cert    the strategy CNF <trace>.cert on its own is satisfiable (sanity check
 #           against a vacuous, inconsistent strategy)
 #   dqrat   for false formulas given as a formula file only, and only if
@@ -140,6 +145,15 @@ check_translation() {
 	elif ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
 		problems+=("rup: drat-trim did not verify (see drat-trim.log)")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_RUP
+	fi
+
+	timeout "$TIMEOUT" "$GRATCHK" unsat "$trace.fixed.cnf" "$trace.rup" "$trace.grat" > "$dir/gratchk.log" 2>&1
+	if [[ $? == 124 ]]; then
+		problems+=("grat: gratchk timed out after $TIMEOUT s")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+	elif ! grep -q '^s VERIFIED' "$dir/gratchk.log"; then
+		problems+=("grat: gratchk did not verify (see gratchk.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_GRAT
 	fi
 
 	timeout "$TIMEOUT" "$CADICAL" -q "$trace.cert" > "$dir/cadical-cert.log" 2>&1

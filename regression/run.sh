@@ -13,13 +13,13 @@
 #
 # Usage: regression/run.sh [case-name ...]     (default: all cases)
 #
-# Tool paths: see lib.sh (QRP2RUP, DRATTRIM, CADICAL, DQRATCHECK, TIMEOUT).
+# Tool paths: see lib.sh (QRP2RUP, DRATTRIM, CADICAL, GRATCHK, DQRATCHECK, TIMEOUT).
 #   KEEP=1      keep the working directory even if all cases pass
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 
-require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL"
+require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL" "$GRATCHK"
 detect_dqrat
 
 WORK="$(mktemp -d)"

@@ -49,7 +49,7 @@ case "$SOLVER" in
 	depqbf|depqbf-ld) require_tools "$DEPQBF" ;;
 	*) echo "ERROR: unknown SOLVER $SOLVER" >&2; exit $FAIL_TOOL ;;
 esac
-require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL"
+require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL" "$GRATCHK"
 detect_dqrat > /dev/null
 
 if [[ -n "$2" ]]; then
