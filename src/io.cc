@@ -311,8 +311,8 @@ void ProofTranslator::combine_internal(string certificate, string combined) {
 		iss >> num_clauses;
 	}
 
-	comb.ofs << "p cnf " << max_var << " " << axioms.size() + num_clauses << "\n";
-	//comb.ofs << "p cnf ____________________ ____________________\n";
+	// the problem line is a placeholder written by the CNFCircuit constructor,
+	// it is filled in at the end
 	for (QRP_ClauseID axiom_id : axioms) {
 		for (OldLit lit : clause_database[axiom_id]) {
 			comb.ofs << lit << " ";
@@ -348,8 +348,8 @@ void ProofTranslator::combine_internal(string certificate, string combined) {
 		comb.ofs << line << std::endl;
 	}
 
-	//comb.ofs.seekp(6);
-	//comb.ofs << std::setw(41) << std::left << std::to_string(max_var) + " " + std::to_string(axioms.size() + num_cert_clauses) << "\n";
+	comb.ofs.seekp(6);
+	comb.ofs << std::setw(41) << std::left << std::to_string(max_var) + " " + std::to_string(axioms.size() + num_clauses) << "\n";
 }
 
 void ProofTranslator::combine(string qdimacs, string certificate, string combined) {
@@ -376,8 +376,8 @@ void ProofTranslator::combine(string qdimacs, string certificate, string combine
 		iss >> num_clauses;
 	}
 	
-	//comb << "p cnf " << max_var << " " << num_clauses << "\n";
-	comb.ofs << "p cnf ____________________ ____________________\n";
+	// the problem line is a placeholder written by the CNFCircuit constructor,
+	// it is filled in at the end
 
 	do {
 		std::getline(qbf, line);
@@ -416,6 +416,7 @@ void ProofTranslator::combine(string qdimacs, string certificate, string combine
 			comb.ofs << lit << " ";
 		}
 		comb.ofs << " 0\n";
+		num_clauses++;
 	}
 
 	while (std::getline(cert, line)) {
