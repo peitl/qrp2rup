@@ -44,6 +44,9 @@ public:
 	
 	unordered_map<OldVar, qdata> var_data;
 	unordered_map<QRP_ClauseID, vector<OldVar>> clause_database;
+	// initial terms as they were before the preventive reduction in
+	// record_axiom, only for those that it changed
+	unordered_map<QRP_ClauseID, vector<OldLit>> unreduced_initial_term;
 	vector<QRP_ClauseID> axioms; // when no formula is provided, record axioms here to be printed later
 	unordered_map<QRP_ClauseID, QRP_ClauseID> last_use_of;
 	unordered_map<QRP_ClauseID, vector<QRP_ClauseID>> sinks_of;
@@ -299,6 +302,7 @@ inline void ProofTranslator::forget(QRP_ClauseID clause_id) {
 	}
 	merged_vars_in.erase(clause_id);
 	clause_database.erase(clause_id);
+	unreduced_initial_term.erase(clause_id);
 	get_grat_id.erase(clause_id);
 }
 

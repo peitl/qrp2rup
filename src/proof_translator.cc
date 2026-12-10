@@ -558,7 +558,29 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 		copy_phases(parent_left, resolvent);
 		copy_phases(parent_right, resolvent);
 	} else {
-		int32_t reduction_ok = check_reduction(clause_database[parent_left], clause_database[resolvent], reduced_lits, constraint_type[resolvent]);
+		int32_t reduction_ok;
+		auto unreduced = unreduced_initial_term.find(parent_left);
+		if (unreduced == unreduced_initial_term.end()) {
+			reduction_ok = check_reduction(clause_database[parent_left], clause_database[resolvent], reduced_lits, constraint_type[resolvent]);
+		} else {
+			/* The premise is an initial term that record_axiom has already
+			 * reduced preventively, possibly further than the solver does here
+			 * (DepQBF does). Check the step as the solver recorded it, against
+			 * the unreduced term. The conclusion then contains every literal of
+			 * the preventive reduct, so the step is translated as a weakening
+			 * of the reduct, with no literals left to reduce. */
+			vector<OldLit> reduced_from_unreduced;
+			reduction_ok = check_reduction(unreduced->second, clause_database[resolvent], reduced_from_unreduced, constraint_type[resolvent]);
+			if (reduction_ok == 1) {
+				for (OldLit lit : clause_database[parent_left]) {
+					if (!has_literal(clause_database[resolvent], lit)) {
+						// cannot happen if the preventive reduction is maximal
+						reduction_ok = -3;
+						break;
+					}
+				}
+			}
+		}
 		if (reduction_ok != 1) {
 			std::cout << "Failed reduction step with id " << resolvent << " (error code " << reduction_ok << ")" << std::endl;
 			return -1;
@@ -1167,6 +1189,9 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 			return false;
 		}
 
+		if (clause_database[reduct_id].size() < clause_database[current_id].size()) {
+			unreduced_initial_term[current_id] = clause_database[current_id];
+		}
 		clause_database[current_id] = clause_database[reduct_id];
 		get_grat_id[current_id] = get_grat_id[reduct_id];
 		clause_database.erase(reduct_id);
@@ -1498,6 +1523,8 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
  *	 0: reduction on primary literal
  *	-1: reduction on non-trailing secondary literal
  *	-2: introduction of literal not from premise
+ * (translate_resolution_step adds -3: the conclusion of a solver's reduction of
+ * an initial term misses a literal of the preventive reduct)
  */
 int32_t ProofTranslator::check_reduction(vector<OldLit>& premise, vector<OldLit>& conclusion, vector<OldLit>& reduced_lits, int primary_type) {
 	uint32_t max_primary_depth = 0;
