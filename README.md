@@ -29,12 +29,25 @@ Check a proof with `./qrp2rup <qrpfile>`.
 Optionally specify a QDIMACS file with `./qrp2rup <qrpfile> <qdimacs>`.
 `qrp2rup` checks the correctness of the proof and automatically extracts a winning strategy in CNF format to `<qrpfile>.cert`, combines it with the original QDIMACS if given into `<qrpfile>.cnf`, writes a DRUP proof of unsatisfiability of the combined file (strategy plugged into the original QDIMACS formula) into `<qrpfile>.rup`, and writes GRAT annotations that allow checking with `gratchk` into `<qrpfile>.grat`.
 
+See `./qrp2rup --help` for all options.
+
+### Strategy as an AIGER circuit
+
+With `-a` (`--aig-strategy`), `qrp2rup` additionally writes the strategy as an and-inverter graph in the ASCII [AIGER](https://fmv.jku.at/aiger/) format to `<qrpfile>.aag`.
+This needs the QDIMACS formula file (QCIR input is not supported yet).
+
+- The strategy is for the winning player: for a false formula, the outputs are the universal variables and the inputs the existential ones; for a true formula, the other way round. Variables that occur in the matrix but not in the prefix (free variables) count as outermost existentials.
+- Inputs and outputs keep their numbers from the formula: variable `v` is AIGER literal `2v`, and the symbol table names each input and output by its variable number. They are listed by quantifier level, then by number. Each output depends only on inputs quantified to its left.
+- The circuit has no latches and is not simplified (gates are translated one by one, values the proof leaves open become constant false); run an AIG tool such as [ABC](https://github.com/berkeley-abc/abc) to simplify it.
+- The other outputs are the same with and without `-a`.
+
+`regression/aagcheck.py` checks such a file against the formula and writes a CNF that is unsatisfiable if and only if the strategy wins.
+
 ## Limitations and Roadmap
 
 At the moment `qrp2rup`
 
-- cannot extract the strategy in a different format than CNF 
-- always generates the DRUP+GRAT proof (neither can be skipped)
+- extracts the strategy as CNF, and as AIGER (`-a`) only for QDIMACS input
 - has limited capabilities for core extraction
 - has limited support for enumeration proofs (should be able to handle proofs emitted by `qute --enumerate`, but support is experimental)
 
