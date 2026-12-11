@@ -1380,6 +1380,7 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 	/* Since reduced_lits was populated in sorted order, we can use has_literal on it,
 	 * to determine if a given literal was already collected for reduction if it's
 	 * contained in both c1 and c2. */
+	size_t num_reduced_in_c1 = reduced_lits.size();
 	SortedQueryOracle oracle_reduced(reduced_lits, order);
 	oracle_res.rewind();
 	//print_clause(std::cout, reduced_lits);
@@ -1405,6 +1406,10 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 			}
 		}
 	}
+	// reduced_lits is now a sorted run from c1 followed by one from c2; the
+	// reduction loops in resolve need all of it sorted (by depth, LiteralOrder)
+	std::inplace_merge(reduced_lits.begin(), reduced_lits.begin() + num_reduced_in_c1,
+			reduced_lits.end(), order);
 	SortedQueryOracle oracle_c1(c1, order);
 	oracle_c2.rewind();
 	for (int32_t lit: resolvent) {

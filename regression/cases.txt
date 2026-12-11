@@ -29,6 +29,7 @@ free-variables-depqbf.qdimacs  true   pass    # B18: free variables (not in the 
 
 # Trace by the fuzzer's Qute (~/bin/qute), found by fuzz.sh and minimized with qbfdd.py
 reduction-order.qdimacs    false  pass    # B17: merged literals 4* and 10* reduced at once; QRAT must reduce 4* first though 4 < 10
+reduction-order-merge.qdimacs  false  pass  # B21: reduced literals from both parents (6* | 11*, 10*) must be merged into level order
 
 # QCIR, formulas from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without
 # the formula). Stefan's traces had a malformed prefix (B6/B7, a Qute tracer
