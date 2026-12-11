@@ -22,9 +22,11 @@ typedef int32_t GRAT_ClauseID;
 
 typedef int32_t ClauseCNT;
 
+// quantifier data of a variable
 struct qdata {
-    uint32_t depth:31; // the leftmost quantifier block has depth == 1
-    uint8_t type:1; // type == 1 means the variable is existential (type == 0 is universal)
+    uint32_t depth; // the leftmost quantifier block has depth == 1, free variables depth 0
+    uint8_t type; // type == 1 means the variable is universal (type == 0 is existential)
+    bool declared; // false for variables not in the prefix (see ProofTranslator::qinfo)
 };
 
 /* auxiliary tuple structures for tuples of objects which are used to retrieve

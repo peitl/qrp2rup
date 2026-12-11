@@ -24,6 +24,7 @@ f1-trailing.qdimacs        false  pass    # f1 with two unused lines after the e
 f1-depqbf.qdimacs          false  pass
 t3-depqbf-ld.qdimacs       true   pass
 depqbf-weakening.qdimacs   true   pass    # DepQBF reduces an initial term less than qrp2rup's preventive reduction (found by fuzz.sh)
+free-variables-depqbf.qdimacs  true   pass    # B18: free variables (not in the prefix), reduced from a term
 
 # QCIR, formulas from project-2027/repro-qcir-2026-11-21 (qrp2rup is run without
 # the formula). Stefan's traces had a malformed prefix (B6/B7, a Qute tracer

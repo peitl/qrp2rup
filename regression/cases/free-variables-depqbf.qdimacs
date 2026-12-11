@@ -1,0 +1,9 @@
+c B18: free variables 1 and 4 (not in the prefix); DepQBF keeps the prefix as
+c given. Step 9 reduces the free existentials 1 and 4 from the term (1 4).
+p cnf 4 4
+a 2 0
+e 3 0
+1 2 3 0
+-1 2 -3 0
+4 -2 0
+-4 -2 1 0

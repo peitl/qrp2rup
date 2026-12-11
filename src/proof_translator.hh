@@ -2,6 +2,7 @@
 #define _PROOF_TRANSLATOR_H_
 
 #include <cstdlib>
+#include <climits>
 #include <iomanip>
 #include <iostream>
 #include <string.h>
@@ -42,7 +43,32 @@ public:
 
 	bool have_formula = true;
 	
-	unordered_map<OldVar, qdata> var_data;
+	// quantifier data of the variables in the prefix, indexed by variable;
+	// entries of variables not in the prefix are not declared (see qinfo)
+	vector<qdata> var_data;
+	// whether undeclared variables are free variables (see qinfo)
+	bool undeclared_are_free = false;
+
+	/* The quantifier data of var in a constraint whose primary type is
+	 * primary_type. Declared variables have the data of their prefix block.
+	 * An undeclared variable is
+	 *  - a free variable, i.e. existential at depth 0, left of every block,
+	 *    if the input is QDIMACS: the trace is in QRP format (DepQBF), or a
+	 *    formula file is given;
+	 *  - otherwise (a Qute trace without a formula, as for QCIR, whose
+	 *    Tseitin variables are not in the prefix) primary in every constraint,
+	 *    at the innermost depth UINT_MAX, so that the same name serves as the
+	 *    Tseitin variable of clauses and of terms. */
+	inline qdata qinfo(OldVar var, int primary_type) const {
+		if ((size_t) var < var_data.size() && var_data[var].declared) {
+			return var_data[var];
+		} else if (undeclared_are_free) {
+			return {0, 0, false};
+		} else {
+			return {UINT_MAX, (uint8_t) primary_type, false};
+		}
+	}
+
 	unordered_map<QRP_ClauseID, vector<OldVar>> clause_database;
 	// initial terms as they were before the preventive reduction in
 	// record_axiom, only for those that it changed
@@ -251,8 +277,6 @@ public:
 	inline bool is_spare_id(QRP_ClauseID id) { return id == spare_QRP_IDs[0] || id == spare_QRP_IDs[1]; }
 	// write the lemma for run_end == id and close the run
 	void flush_run(QRP_ClauseID id);
-
-	size_t split_by_depth(vector<OldVar>& clause, uint32_t depth);
 
 	vector<OldLit> resolve(const vector<OldLit>& c1, const vector<OldLit>& c2, int primary_type);
 

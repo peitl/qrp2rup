@@ -43,6 +43,9 @@ bool ProofTranslator::translate() {
 	if (!read_prefix(qrp, matrix_begin)) {
 		return false;
 	}
+	// a QRP trace (DepQBF) or a formula file means QDIMACS input, where
+	// variables not in the prefix are free (see qinfo)
+	undeclared_are_free = proof_is_qrp || !qdimacs.empty();
 
 	// BEGIN FIRST PASS ---------------------------------
 	
@@ -1285,25 +1288,6 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 
 
 
-/* Organize the clause by splitting it on the given depth.
- * Returns the index l, such that the literals with depth at most depth
- * have indices <l, the ones with strictly greater depth have indices >=l.
- */
-size_t ProofTranslator::split_by_depth(vector<OldVar>& clause, uint32_t depth) {
-	size_t l = 0, u = clause.size();
-	while (l < u) {
-		int32_t lit = clause[l];
-		qdata varq = var_data[abs(lit)];
-		if (varq.depth > depth) {
-			clause[l] = clause[--u];
-			clause[u] = lit;
-		} else {
-			l++;
-		}
-	}
-	return l;
-}
-
 /* Verify that the resolvent of c1 and c2 is indeed a resolvent, and collect
  * merged literals from c1 into merged_lits and literals reduced after resolution
  * into reduced_lits. Returns the pivot literal that occurs in c1 if the
@@ -1318,14 +1302,10 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 	int32_t rightmost_primary = 0;
 	for (int32_t lit : resolvent) {
 		int32_t var = abs(lit);
-		// TODO the if-condition is hacky: it assumes that unknown variables are primary
-		// relies on the assumption that unknown variables are auxiliary Tseitin variables
-		if (var_data.find(var) == var_data.end()) {
+		qdata q = qinfo(var, primary_type);
+		if (q.type == primary_type && q.depth > max_primary_depth) {
 			rightmost_primary = var;
-			max_primary_depth = UINT_MAX;
-		} else if (var_data[var].type == primary_type && var_data[var].depth > max_primary_depth) {
-			rightmost_primary = var;
-			max_primary_depth = var_data[var].depth;
+			max_primary_depth = q.depth;
 		}
 	}
 	uint32_t min_merged_depth = std::numeric_limits<uint32_t>::max();
@@ -1336,7 +1316,8 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 	SortedQueryOracle oracle_res(resolvent, compare_lits_weak);
 	for (int32_t lit : c1) {
 		int32_t var = abs(lit);
-		bool is_primary = (var_data.find(var) == var_data.end()) || (var_data[var].type == primary_type);
+		qdata q = qinfo(var, primary_type);
+		bool is_primary = q.type == primary_type;
 		if (oracle_c2.has(-lit)) {
 			if (is_primary) {
 				if (pivot != 0 && lit != pivot) {
@@ -1351,8 +1332,8 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 				 * If this is violated, a variable may be pushed more than once, which should
 				 * theoretically still be OK thanks to phase caching, but better not do it. */
 				if (merged_lits.empty() || abs(merged_lits.back()) != var) {
-					if (var_data[var].depth < min_merged_depth)
-						min_merged_depth = var_data[var].depth;
+					if (q.depth < min_merged_depth)
+						min_merged_depth = q.depth;
 					merged_lits.push_back(lit);
 					//if (verbosity >= 3)
 					//	std::cout << lit << " is merged!\n";
@@ -1366,7 +1347,10 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 					return 0;
 				}
 			} else {
-				if (var_data[var].depth <= max_primary_depth) {
+				// a secondary variable never has the depth of a primary one, so
+				// "<" equals "<=" except for a free variable (depth 0) while no
+				// primary literal was seen (max_primary_depth still 0)
+				if (q.depth < max_primary_depth) {
 					std::cout << "non-trailing reduction in c1: " << lit << " reduced in the presence of " << rightmost_primary << " (claimed pivot " << pivot << ")\n";
 					return 0;
 				}
@@ -1380,17 +1364,14 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 		return 0;
 	}
 
-	uint32_t pivot_depth = UINT_MAX;
-	if (var_data.find(abs(pivot)) != var_data.end()) {
-		pivot_depth = var_data[abs(pivot)].depth;
-	}
+	uint32_t pivot_depth = qinfo(abs(pivot), primary_type).depth;
 
 	if (min_merged_depth < pivot_depth) {
 		std::cout << "illegal merge" << std::endl;
 		std::cout << "pivot: " << pivot << std::endl;
 		std::cout << "illegally merged variables: ";
 		for (OldLit lit : merged_lits)
-			if (var_data[abs(lit)].depth < var_data[abs(pivot)].depth)
+			if (qinfo(abs(lit), primary_type).depth < pivot_depth)
 				std::cout << lit << " ";
 		std::cout << std::endl;
 		return 0;
@@ -1410,20 +1391,14 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 			if (!oracle_res.has(lit)) {
 				//std::cout << "resolvent does not have " << lit << std::endl;
 				int32_t var = abs(lit);
-				/*if (var_data.find(var) == var_data.end()) {
-					std::cerr << std::endl << var << " is aux";
-				} else if (var_data[var].type == primary_type) { 
-					std::cerr << std::endl << var << " is pri";
-				} else {
-					std::cerr << std::endl << var << " is sec, but " << pivot << " is pivot";
-				}*/
-				if ((var_data.find(var) == var_data.end()) || (var_data[var].type == primary_type)) {
+				qdata q = qinfo(var, primary_type);
+				if (q.type == primary_type) {
 					if (lit != -pivot) {
 						std::cout << lit << ": primary reduction in c2\n";
 						return 0;
 					}
 				} else {
-					if (var_data[var].depth < max_primary_depth) {
+					if (q.depth < max_primary_depth) {
 						std::cout << std::endl << lit << ": non-trailing reduction in c2\n";
 						return 0;
 					}
@@ -1453,18 +1428,16 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 	while (i1 < c1.size() || i2 < c2.size()) {
 		if (i1 == c1.size()) {
 			OldVar var = abs(c2[i2]);
-			if (var_data.find(var) == var_data.end()) {
-				max_primary_depth = UINT_MAX;
-			} else if (var_data[var].type == primary_type && max_primary_depth < var_data[var].depth) {
-				max_primary_depth = var_data[var].depth;
+			qdata q = qinfo(var, primary_type);
+			if (q.type == primary_type && max_primary_depth < q.depth) {
+				max_primary_depth = q.depth;
 			}
 			++i2;
 		} else if (i2 == c2.size()) {
 			OldVar var = abs(c1[i1]);
-			if (var_data.find(var) == var_data.end()) {
-				max_primary_depth = UINT_MAX;
-			} else if (var_data[var].type == primary_type && max_primary_depth < var_data[var].depth) {
-				max_primary_depth = var_data[var].depth;
+			qdata q = qinfo(var, primary_type);
+			if (q.type == primary_type && max_primary_depth < q.depth) {
+				max_primary_depth = q.depth;
 			}
 			++i1;
 		} else {
@@ -1474,10 +1447,9 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 			OldVar var2 = abs(lit2);
 			if (var1 == var2) {
 				if (lit1 == lit2) {
-					if (var_data.find(var1) == var_data.end()) {
-						max_primary_depth = UINT_MAX;
-					} else if (var_data[var1].type == primary_type && max_primary_depth < var_data[var1].depth) {
-						max_primary_depth = var_data[var1].depth;
+					qdata q = qinfo(var1, primary_type);
+					if (q.type == primary_type && max_primary_depth < q.depth) {
+						max_primary_depth = q.depth;
 					}
 					++i1;
 					++i2;
@@ -1487,17 +1459,15 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 					++i2;
 				}
 			} else if (var1 < var2) {
-				if (var_data.find(var1) == var_data.end()) {
-					max_primary_depth = UINT_MAX;
-				} else if (var_data[var1].type == primary_type && max_primary_depth < var_data[var1].depth) {
-					max_primary_depth = var_data[var1].depth;
+				qdata q = qinfo(var1, primary_type);
+				if (q.type == primary_type && max_primary_depth < q.depth) {
+					max_primary_depth = q.depth;
 				}
 				++i1;
 			} else {
-				if (var_data.find(var2) == var_data.end()) {
-					max_primary_depth = UINT_MAX;
-				} else if (var_data[var2].type == primary_type && max_primary_depth < var_data[var2].depth) {
-					max_primary_depth = var_data[var2].depth;
+				qdata q = qinfo(var2, primary_type);
+				if (q.type == primary_type && max_primary_depth < q.depth) {
+					max_primary_depth = q.depth;
 				}
 				++i2;
 			}
@@ -1506,17 +1476,24 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 
 	i1 = i2 = 0;
 
+	// a literal is kept in the resolvent if it is primary, or secondary and left
+	// of a primary literal; a clashing secondary is merged, i.e. kept, as well
+	auto kept = [&] (OldVar var) {
+		qdata q = qinfo(var, primary_type);
+		return q.type == primary_type || q.depth < max_primary_depth;
+	};
+
 	while (i1 < c1.size() || i2 < c2.size()) {
 		if (i1 == c1.size()) {
 			OldLit lit = c2[i2];
 			OldVar var = abs(lit);
-			if (var_data.find(var) == var_data.end() || var_data[var].type == primary_type || var_data[var].depth < max_primary_depth)
+			if (kept(var))
 				resolvent.push_back(lit);
 			++i2;
 		} else if (i2 == c2.size()) {
 			OldLit lit = c1[i1];
 			OldVar var = abs(lit);
-			if (var_data.find(var) == var_data.end() || var_data[var].type == primary_type || var_data[var].depth < max_primary_depth)
+			if (kept(var))
 				resolvent.push_back(lit);
 			++i1;
 		} else {
@@ -1526,24 +1503,24 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 			OldVar var2 = abs(lit2);
 			if (var1 == var2) {
 				if (lit1 == lit2) {
-					if (var_data.find(var1) == var_data.end() || var_data[var1].type == primary_type || var_data[var1].depth < max_primary_depth)
+					if (kept(var1))
 						resolvent.push_back(lit1);
 					++i1;
 					++i2;
 				} else {
-					if (var_data.find(var1) == var_data.end() || var_data[var1].type == primary_type) {
+					if (qinfo(var1, primary_type).type == primary_type) {
 						++i1;
 						++i2;
 					} else {
 						if (lit1 < lit2) {
 							// according to compare_lits, the negative literal comes first
-							if (var_data[var1].depth < max_primary_depth) {
+							if (qinfo(var1, primary_type).depth < max_primary_depth) {
 								// only push secondary clashing literals
 								resolvent.push_back(lit1);
 							}
 							++i1;
 						} else {
-							if (var_data[var2].depth < max_primary_depth) {
+							if (qinfo(var2, primary_type).depth < max_primary_depth) {
 								// only push secondary clashing literals
 								resolvent.push_back(lit2);
 							}
@@ -1552,11 +1529,11 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 					}
 				}
 			} else if (var1 < var2) {
-				if (var_data.find(var1) == var_data.end() || var_data[var1].type == primary_type || var_data[var1].depth < max_primary_depth)
+				if (kept(var1))
 					resolvent.push_back(lit1);
 				++i1;
 			} else {
-				if (var_data.find(var2) == var_data.end() || var_data[var2].type == primary_type || var_data[var2].depth < max_primary_depth)
+				if (kept(var2))
 					resolvent.push_back(lit2);
 				++i2;
 			}
@@ -1581,17 +1558,18 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 int32_t ProofTranslator::check_reduction(vector<OldLit>& premise, vector<OldLit>& conclusion, vector<OldLit>& reduced_lits, int primary_type) {
 	uint32_t max_primary_depth = 0;
 	for (int32_t lit : conclusion) {
-		int32_t var = abs(lit);
-		if (var_data[var].type == primary_type && var_data[var].depth > max_primary_depth) {
-			max_primary_depth = var_data[var].depth;
+		qdata q = qinfo(abs(lit), primary_type);
+		if (q.type == primary_type && q.depth > max_primary_depth) {
+			max_primary_depth = q.depth;
 		}
 	}
 	for (int32_t lit : premise) {
-		int32_t var = abs(lit);
 		if (!has_literal(conclusion, lit)) {
-			if (var_data[var].type == primary_type) {
+			qdata q = qinfo(abs(lit), primary_type);
+			if (q.type == primary_type) {
 				return 0;
-			} else if (var_data[var].depth <= max_primary_depth) {
+			} else if (q.depth < max_primary_depth) {
+				// "<", not "<=": see the same check in check_resolution
 				return -1;
 			}
 			reduced_lits.push_back(lit);

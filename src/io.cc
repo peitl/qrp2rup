@@ -38,8 +38,8 @@ size_t ProofTranslator::parse_num_vars(const string& problem_line) {
 
 /* Reads the quantifier prefix into var_data and sets matrix_begin to the
  * position after it. Returns false (with a message) if the prefix is
- * malformed: a line not ended by 0, tokens after the 0, or a variable
- * quantified twice. */
+ * malformed: a line not ended by 0, tokens after the 0, a negative variable,
+ * or a variable quantified twice. */
 bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_begin) {
 	matrix_begin = qrp.tellg();
 	string line;
@@ -77,14 +77,21 @@ bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_beg
 				terminated = true;
 				break;
 			}
-			if (var_data.count(var)) {
+			if (var < 0) {
+				std::cout << "ERROR: negative variable " << var << " in the prefix, in the line" << std::endl;
+				std::cout << line << std::endl;
+				return false;
+			}
+			if ((size_t) var < var_data.size() && var_data[var].declared) {
 				std::cout << "ERROR: variable " << var << " is quantified twice in the prefix, in the line" << std::endl;
 				std::cout << line << std::endl;
 				return false;
 			}
 			if (var > max_var)
 				max_var = var;
-			var_data[var] = {last_qdepth, qtype == 'a'};
+			if ((size_t) var >= var_data.size())
+				var_data.resize(var + 1, {0, 0, false});
+			var_data[var] = {last_qdepth, qtype == 'a', true};
 		}
 		string rest;
 		if (!terminated || (iss >> rest)) {
@@ -268,6 +275,11 @@ vector<vector<OldLit>> ProofTranslator::read_qdimacs() {
 			while(iss >> lit) {
 				if (lit != 0) {
 					matrix.back().push_back(lit);
+					// fresh variables must not collide with variables of the
+					// matrix that are not in the prefix (free variables)
+					if (abs(lit) > max_var) {
+						max_var = abs(lit);
+					}
 				}
 				else {
 					break;
