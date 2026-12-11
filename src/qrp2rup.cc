@@ -33,6 +33,7 @@ const string HELP_MESSAGE =
 		--core   extracts the core proof into <qrp>.core\n\
 		--no-rup   do not write the RUP proof <qrp>.rup (nor GRAT hints)\n\
 		--no-qrat  do not write the QRAT proof <qrp>.qrat\n\
+		           (it is written for false formulas only)\n\
 		--no-grat  do not write the GRAT hints <qrp>.grat\n\
 		\n\
 		if no qrp file is given, it is assumed that qrp=<qdimacs>.qrp\

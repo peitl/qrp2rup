@@ -23,7 +23,7 @@ FAIL_EXIT=1     # qrp2rup failed or did not print OK
 FAIL_HEADER=2   # problem line of the combined CNF
 FAIL_RUP=3      # drat-trim does not verify the RUP proof
 FAIL_CERT=4     # strategy CNF unsatisfiable
-FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof
+FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof, or a true formula has one
 FAIL_TIMEOUT=6  # a tool ran out of time (TIMEOUT); says nothing about qrp2rup
 FAIL_GRAT=7     # gratchk does not verify the GRAT hints
 FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
@@ -111,6 +111,8 @@ check_header() {
 #           against a vacuous, inconsistent strategy)
 #   dqrat   for false formulas given as a formula file only, and only if
 #           dqrat-check is found: dqrat-check verifies <trace>.qrat
+#   noqrat  for true formulas: qrp2rup writes no QRAT proof <trace>.qrat (it
+#           would refute the negated formula, which no checker is given)
 check_translation() {
 	local dir="$1" trace="$2" value="$3" formula="$4"
 
@@ -175,5 +177,10 @@ check_translation() {
 			problems+=("dqrat: dqrat-check did not verify (see dqrat-check.log)")
 			[[ $first_fail == 0 ]] && first_fail=$FAIL_DQRAT
 		fi
+	fi
+
+	if [[ "$value" == true && -e "$trace.qrat" ]]; then
+		problems+=("noqrat: qrp2rup wrote a QRAT proof for a true formula")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_DQRAT
 	fi
 }

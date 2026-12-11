@@ -3,7 +3,7 @@
 # End-to-end regression test for qrp2rup.
 #
 # For every case in cases.txt, runs qrp2rup on the stored trace and checks its
-# outputs; the checks (exit, header, rup, cert, dqrat) are described at
+# outputs; the checks (exit, header, rup, grat, cert, dqrat, noqrat) are described at
 # check_translation in lib.sh.
 #
 # For an xfail case (known bug) or a reject case (invalid trace), qrp2rup is

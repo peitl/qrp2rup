@@ -69,6 +69,16 @@ bool ProofTranslator::translate() {
 		empty_constraint_ids = parse_DAG_structure_Qute(qrp, parents_of);
 	}
 
+	// The QRAT proof of a term proof (a true formula) would be a refutation of
+	// the negated formula (prefix flipped, matrix negated), not a proof about the
+	// given formula, so no checker could verify it against the formula. Don't
+	// write it.
+	if (primary_type == 1 && qrat.enabled) {
+		qrat.disable();
+		if (verbosity >= 0)
+			std::cout << "qrp2rup NOTE: the trace proves the formula true; no QRAT proof is written for true formulas" << std::endl;
+	}
+
 	if (empty_constraint_ids.empty()) {
 		std::cerr << "FAIL" << std::endl;
 		cert->close_circuit();

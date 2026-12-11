@@ -4,6 +4,7 @@
 #include <fstream>
 #include <vector>
 #include <string>
+#include <cstdio>
 
 #include "types.hh"
 
@@ -19,13 +20,25 @@ class ClauseWriter {
 	 * clauses, so that IDs derived from num_clauses (GRAT) stay the same.
 	 * Note: in a chain w << a << b, only the first << is checked; the rest go
 	 * to ofs, which is not open when disabled, so they are dropped as well. */
-	const bool enabled;
+	bool enabled;
+	const string filename;
 
-	ClauseWriter(const string& filename, bool enabled = true) : num_clauses(0), enabled(enabled) {
+	ClauseWriter(const string& filename, bool enabled = true) : num_clauses(0), enabled(enabled), filename(filename) {
 		if (enabled) {
 			ofs.open(filename);
 		}
 	}
+
+	/* Disables an enabled writer and removes its file, with everything written
+	 * to it so far. */
+	void disable() {
+		if (enabled) {
+			ofs.close();
+			std::remove(filename.c_str());
+			enabled = false;
+		}
+	}
+
 	template <typename T> std::ostream& operator<<(const T& t) {
 		if (enabled) {
 			ofs << t;
