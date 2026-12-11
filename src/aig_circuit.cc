@@ -71,7 +71,7 @@ void AIGCircuit::equiv_gate(NewVar output, OldVar input1, NewVar input2) {
 }
 
 // if (query) {output = val_true} else {output = val_false}
-void AIGCircuit::ite_gate(NewVar output, OldLit query, NewVar val_false, NewVar val_true) {
+void AIGCircuit::ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true) {
 	ofs <<  query << " " << -val_false << " " <<   output << " 0\n";
 	ofs <<  query << " " <<  val_false << " " <<  -output << " 0\n";
 	ofs << -query << " " << -val_true  << " " <<   output << " 0\n";

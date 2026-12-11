@@ -30,13 +30,13 @@ class CNFCircuit : public Circuit {
 	virtual void and_gate(NewVar output, const vector<NewLit>& inputs);
 
 	virtual void equiv_gate(NewVar output, OldVar input1, NewVar input2);
-	virtual void ite_gate(NewVar output, OldLit query, NewVar val_false, NewVar val_true);
-
-	virtual void bincls(NewLit a, NewLit b);
-	virtual void tercls(NewLit a, NewLit b, NewLit c);
+	virtual void ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true);
 
 	virtual void close_circuit();
 	virtual void close_circuit(NewVar max_var);
+
+	private:
+	void ite_half(NewVar output, NewLit selector, NewLit value);
 };
 
 #endif

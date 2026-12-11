@@ -1664,68 +1664,25 @@ NewVar ProofTranslator::update_phase(OldLit pivot, NewVar phase_left, NewVar pha
 		qrat << d << " ";
 	}
 	qrat << " 0" << std::endl;
-	if (phase_left == CONST_TRUE) {
-		phase_def[{pivot, phi}] = num_cnf_clauses + cert->num_clauses + 1;
-		phase_def[{-pivot, phi}] = num_cnf_clauses + cert->num_clauses + 2;
-		cert->bincls(pivot, phi);
-		qrat.write_clause<NewVar>({phi, pivot});
-		if (phase_right == CONST_FALSE) {
-			cert->bincls(-pivot, -phi);
-			qrat.write_clause<NewVar>({-phi, -pivot});
-			cert->num_clauses += 2;
+	// phi = (pivot ? phase_right : phase_left); each half of the definition
+	// has one clause if its value is constant, two otherwise (ite_gate)
+	bool left_constant = phase_left == CONST_TRUE || phase_left == CONST_FALSE;
+	phase_def[{pivot, phi}] = num_cnf_clauses + cert->num_clauses + 1;
+	phase_def[{-pivot, phi}] = num_cnf_clauses + cert->num_clauses + (left_constant ? 2 : 3);
+	cert->ite_gate(phi, pivot, phase_left, phase_right);
+	// the same clauses in QRAT
+	auto qrat_half = [&](OldLit selector, NewLit value) {
+		if (value == CONST_TRUE) {
+			qrat.write_clause<NewLit>({ phi, selector});
+		} else if (value == CONST_FALSE) {
+			qrat.write_clause<NewLit>({-phi, selector});
 		} else {
-			cert->tercls(-pivot, -phase_right,  phi);
-			qrat.write_clause<NewVar>({ phi, -pivot, -phase_right});
-			cert->tercls(-pivot,  phase_right, -phi);
-			qrat.write_clause<NewVar>({-phi, -pivot,  phase_right});
-			cert->num_clauses += 3;
+			qrat.write_clause<NewLit>({ phi, selector, -value});
+			qrat.write_clause<NewLit>({-phi, selector,  value});
 		}
-	} else if (phase_left == CONST_FALSE) {
-		phase_def[{pivot, phi}] = num_cnf_clauses + cert->num_clauses + 1;
-		phase_def[{-pivot, phi}] = num_cnf_clauses + cert->num_clauses + 2;
-		cert->bincls(pivot, -phi);
-		qrat.write_clause<NewVar>({-phi, pivot});
-		if (phase_right == CONST_TRUE) {
-			cert->bincls(-pivot, phi);
-			qrat.write_clause<NewVar>({phi, -pivot});
-			cert->num_clauses += 2;
-		} else {
-			cert->tercls(-pivot, -phase_right,  phi);
-			qrat.write_clause<NewVar>({ phi, -pivot, -phase_right});
-			cert->tercls(-pivot,  phase_right, -phi);
-			qrat.write_clause<NewVar>({-phi, -pivot,  phase_right});
-			cert->num_clauses += 3;
-		}
-	} else {
-		phase_def[{pivot, phi}] = num_cnf_clauses + cert->num_clauses + 1;
-		phase_def[{-pivot, phi}] = num_cnf_clauses + cert->num_clauses + 3;
-		cert->tercls(pivot, -phase_left,  phi);
-		qrat.write_clause<NewVar>({ phi,  pivot, -phase_left});
-		cert->tercls(pivot,  phase_left, -phi);
-		qrat.write_clause<NewVar>({-phi,  pivot,  phase_left});
-		if (phase_right == CONST_TRUE) {
-			cert->bincls(-pivot, phi);
-			qrat.write_clause<NewVar>({phi, -pivot});
-			cert->num_clauses += 3;
-		} else if (phase_right == CONST_FALSE) {
-			cert->bincls(-pivot, -phi);
-			qrat.write_clause<NewVar>({-phi, -pivot});
-			cert->num_clauses += 3;
-		} else {
-			cert->tercls(-pivot, -phase_right,  phi);
-			qrat.write_clause<NewVar>({ phi, -pivot, -phase_right});
-			cert->tercls(-pivot,  phase_right, -phi);
-			qrat.write_clause<NewVar>({-phi, -pivot,  phase_right});
-			cert->num_clauses += 4;
-		}
-	}
-	/*phase_def[{pivot, phi}] = num_cnf_clauses + cert.num_clauses + 1;
-	phase_def[{-pivot, phi}] = num_cnf_clauses + cert.num_clauses + 3;
-	//cert.write_clause<NewLit>({ pivot, -phase_left ,  phi});
-	//cert.write_clause<NewLit>({ pivot,	phase_left , -phi});
-	//cert.write_clause<NewLit>({-pivot, -phase_right,  phi});
-	//cert.write_clause<NewLit>({-pivot,	phase_right, -phi});
-	cert.ite_gate(phi, pivot, phase_left, phase_right);*/
+	};
+	qrat_half( pivot, phase_left);
+	qrat_half(-pivot, phase_right);
 	phase_cache.insert({{pivot, phase_left, phase_right}, phi});
 	/* if (phase_left == -phase_right) {
 		phase_cache.insert({{-pivot, phase_left, phase_right}, -phi});

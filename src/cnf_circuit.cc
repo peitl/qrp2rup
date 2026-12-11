@@ -71,20 +71,26 @@ void CNFCircuit::equiv_gate(NewVar output, OldVar input1, NewVar input2) {
 }
 
 // if (query) {output = val_true} else {output = val_false}
-void CNFCircuit::ite_gate(NewVar output, OldLit query, NewVar val_false, NewVar val_true) {
-	ofs <<  query << " " << -val_false << " " <<   output << " 0\n";
-	ofs <<  query << " " <<  val_false << " " <<  -output << " 0\n";
-	ofs << -query << " " << -val_true  << " " <<   output << " 0\n";
-	ofs << -query << " " <<  val_true  << " " <<  -output << " 0\n";
-	num_clauses += 4;
+// Each half is (selector -> output == value): two clauses, or one if the
+// value is a constant. The ProofTranslator relies on this order and on the
+// clause counts (phase_def).
+void CNFCircuit::ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true) {
+	ite_half(output,  query, val_false);
+	ite_half(output, -query, val_true);
 }
 
-void CNFCircuit::bincls(NewLit a, NewLit b) {
-	ofs << a << " " << b << " 0" << std::endl;
-}
-
-void CNFCircuit::tercls(NewLit a, NewLit b, NewLit c) {
-	ofs << a << " " << b << " " << c << " 0" << std::endl;
+void CNFCircuit::ite_half(NewVar output, NewLit selector, NewLit value) {
+	if (value == CONST_TRUE) {
+		ofs << selector << " " <<  output << " 0\n";
+		num_clauses += 1;
+	} else if (value == CONST_FALSE) {
+		ofs << selector << " " << -output << " 0\n";
+		num_clauses += 1;
+	} else {
+		ofs << selector << " " << -value << " " <<  output << " 0\n";
+		ofs << selector << " " <<  value << " " << -output << " 0\n";
+		num_clauses += 2;
+	}
 }
 
 void CNFCircuit::close_circuit() {

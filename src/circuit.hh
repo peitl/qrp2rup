@@ -31,12 +31,11 @@ class Circuit {
 	// virtual void and_gate(NewVar output, const vector<OldLit>& inputs) = 0;
 
 	virtual void equiv_gate(NewVar output, OldVar input1, NewVar input2) = 0;
-	virtual void ite_gate(NewVar output, OldLit query, NewVar val_false, NewVar val_true) = 0;
+	// output = (query ? val_true : val_false); a value may be CONST_TRUE or
+	// CONST_FALSE
+	virtual void ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true) = 0;
 
-	virtual void bincls(NewLit a, NewLit b) = 0;
-	virtual void tercls(NewLit a, NewLit b, NewLit c) = 0;
-
-	NewVar CONST_TRUE = 0, CONST_FALSE = 0; // for immediate simplifcation, unused so far
+	NewVar CONST_TRUE = 0, CONST_FALSE = 0; // set by the ProofTranslator
 	ClauseCNT num_clauses = 0;
 	ClauseCNT num_gates = 0;
 	virtual void close_circuit() = 0;
