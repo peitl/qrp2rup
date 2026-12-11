@@ -6,8 +6,11 @@
 #   CADICAL     (default: cadical)
 #   GRATCHK     (default: gratchk)
 #   DQRATCHECK  (default: dqrat-check; the dqrat check is skipped if not found)
+#   AIGTOAIG    (default: aigtoaig; the aig check is skipped if not found)
+#   PYTHON      (default: python3, for aagcheck.py)
 #   TIMEOUT     (default: 60, seconds per tool call)
 #   DQRAT=0     skip the dqrat check
+#   AIG=0       skip the aig check (and run qrp2rup without -a)
 
 REGRESSION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QRP2RUP="${QRP2RUP:-$REGRESSION_DIR/../qrp2rup}"
@@ -15,6 +18,8 @@ DRATTRIM="${DRATTRIM:-drat-trim}"
 CADICAL="${CADICAL:-cadical}"
 GRATCHK="${GRATCHK:-gratchk}"
 DQRATCHECK="${DQRATCHECK:-dqrat-check}"
+AIGTOAIG="${AIGTOAIG:-aigtoaig}"
+PYTHON="${PYTHON:-python3}"
 TIMEOUT="${TIMEOUT:-60}"
 
 # Exit codes of check-one.sh, also used for the first failed check below.
@@ -26,6 +31,7 @@ FAIL_CERT=4     # strategy CNF unsatisfiable
 FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof, or a true formula has one
 FAIL_TIMEOUT=6  # a tool ran out of time (TIMEOUT); says nothing about qrp2rup
 FAIL_GRAT=7     # gratchk does not verify the GRAT hints
+FAIL_AIG=8      # the AIGER strategy is malformed or does not win
 FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
 
 # require_tools TOOL...: exits with FAIL_TOOL if a tool cannot be found
@@ -49,6 +55,19 @@ detect_dqrat() {
 	elif ! command -v "$DQRATCHECK" > /dev/null; then
 		HAVE_DQRAT=0
 		echo "NOTE: $DQRATCHECK not found, skipping the dqrat check"
+	fi
+}
+
+# sets HAVE_AIG to 1 if aigtoaig and python are available and the check is
+# not switched off with AIG=0, else to 0 (with a note)
+detect_aig() {
+	HAVE_AIG=1
+	if [[ "$AIG" == 0 ]]; then
+		HAVE_AIG=0
+		echo "NOTE: AIG=0, skipping the aig check"
+	elif ! command -v "$AIGTOAIG" > /dev/null || ! command -v "$PYTHON" > /dev/null; then
+		HAVE_AIG=0
+		echo "NOTE: $AIGTOAIG or $PYTHON not found, skipping the aig check"
 	fi
 }
 
@@ -113,10 +132,18 @@ check_header() {
 #           dqrat-check is found: dqrat-check verifies <trace>.qrat
 #   noqrat  for true formulas: qrp2rup writes no QRAT proof <trace>.qrat (it
 #           would refute the negated formula, which no checker is given)
+#   aig     for formulas given as a formula file only (qrp2rup then runs with
+#           -a), and only if aigtoaig is found: aigtoaig reads the AIGER
+#           strategy <trace>.aag; aagcheck.py checks its interface, definitions
+#           and dependencies, and cadical finds the AIG conjoined with the
+#           matrix (false formula) or the negated matrix (true formula)
+#           unsatisfiable: the strategy wins
 check_translation() {
 	local dir="$1" trace="$2" value="$3" formula="$4"
 
-	timeout "$TIMEOUT" "$QRP2RUP" -v "$trace" $formula > "$dir/qrp2rup.log" 2>&1
+	local aig_opt=""
+	[[ $HAVE_AIG == 1 && -n "$formula" ]] && aig_opt="-a"
+	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $formula > "$dir/qrp2rup.log" 2>&1
 	code=$?
 	grep -q '^OK$' "$dir/qrp2rup.log" && ok=1 || ok=0
 
@@ -182,5 +209,33 @@ check_translation() {
 	if [[ "$value" == true && -e "$trace.qrat" ]]; then
 		problems+=("noqrat: qrp2rup wrote a QRAT proof for a true formula")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_DQRAT
+	fi
+
+	if [[ -n "$aig_opt" ]]; then
+		check_aig "$dir" "$trace" "$value" "$formula"
+	fi
+}
+
+# the aig check of check_translation
+check_aig() {
+	local dir="$1" trace="$2" value="$3" formula="$4"
+	if ! timeout "$TIMEOUT" "$AIGTOAIG" "$trace.aag" "$dir/strategy.aig" > "$dir/aigtoaig.log" 2>&1; then
+		problems+=("aig: aigtoaig cannot read the strategy $trace.aag (see aigtoaig.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_AIG
+		return
+	fi
+	if ! timeout "$TIMEOUT" "$PYTHON" "$REGRESSION_DIR/aagcheck.py" "$formula" "$trace.aag" "$value" "$dir/strategy-check.cnf" > "$dir/aagcheck.log" 2>&1; then
+		problems+=("aig: $(head -1 "$dir/aagcheck.log") (see aagcheck.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_AIG
+		return
+	fi
+	timeout "$TIMEOUT" "$CADICAL" -q "$dir/strategy-check.cnf" > "$dir/cadical-aig.log" 2>&1
+	local aig_code=$?
+	if [[ $aig_code == 124 ]]; then
+		problems+=("aig: cadical timed out after $TIMEOUT s")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+	elif [[ $aig_code != 20 ]]; then
+		problems+=("aig: the AIGER strategy does not win: the check CNF is not unsatisfiable (see cadical-aig.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_AIG
 	fi
 }

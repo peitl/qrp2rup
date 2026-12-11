@@ -3,7 +3,7 @@
 # End-to-end regression test for qrp2rup.
 #
 # For every case in cases.txt, runs qrp2rup on the stored trace and checks its
-# outputs; the checks (exit, header, rup, grat, cert, dqrat, noqrat) are described at
+# outputs; the checks (exit, header, rup, grat, cert, dqrat, noqrat, aig) are described at
 # check_translation in lib.sh.
 #
 # For an xfail case (known bug) or a reject case (invalid trace), qrp2rup is
@@ -13,7 +13,8 @@
 #
 # Usage: regression/run.sh [case-name ...]     (default: all cases)
 #
-# Tool paths: see lib.sh (QRP2RUP, DRATTRIM, CADICAL, GRATCHK, DQRATCHECK, TIMEOUT).
+# Tool paths: see lib.sh (QRP2RUP, DRATTRIM, CADICAL, GRATCHK, DQRATCHECK,
+# AIGTOAIG, PYTHON, TIMEOUT).
 #   KEEP=1      keep the working directory even if all cases pass
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -21,6 +22,7 @@ source "$HERE/lib.sh"
 
 require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL" "$GRATCHK"
 detect_dqrat
+detect_aig
 
 WORK="$(mktemp -d)"
 echo "qrp2rup:  $QRP2RUP"

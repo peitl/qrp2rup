@@ -51,6 +51,7 @@ case "$SOLVER" in
 esac
 require_tools "$QRP2RUP" "$DRATTRIM" "$CADICAL" "$GRATCHK"
 detect_dqrat > /dev/null
+detect_aig > /dev/null
 
 if [[ -n "$2" ]]; then
 	dir="$2"
