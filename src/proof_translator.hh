@@ -13,6 +13,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <algorithm>
+#include <memory>
 
 // STRUCTS AND CLASSES
 // --------------------------------------
@@ -22,6 +23,7 @@
 #include "clause_writer.hh"
 #include "cnf_circuit.hh"
 #include "circuit_pool.hh"
+#include "aiger_circuit.hh"
 #include "grat_manager.hh"
 
 #include "defaults.hh"
@@ -34,8 +36,9 @@ class ProofTranslator {
 public:
 	// the CNF certificate; the GRAT hints refer to its clauses (num_clauses)
 	CNFCircuit cnf_cert;
-	// every output of the strategy: all gates go here (cnf_cert, and with -a
-	// the AIGER file once F1 is implemented)
+	// the strategy as ASCII AIGER <qrp>.aag (-a), or null
+	std::unique_ptr<AIGERCircuit> aig;
+	// every output of the strategy: all gates go here (cnf_cert, aig)
 	CircuitPool circuits;
 	ClauseWriter rup;
 	ClauseWriter qrat;
@@ -195,6 +198,11 @@ public:
 
 	uint32_t max_depth = 0;
 	NewVar max_var = 0;
+	// the largest variable of the formula (prefix and matrix), before any
+	// fresh variable
+	NewVar formula_max_var = 0;
+	// inputs and outputs of the AIGER strategy (aig)
+	void set_aiger_interface();
 	inline NewVar get_fresh_variable() { return ++max_var; }
 	inline void discard_last_variable() { --max_var; }
 
@@ -212,9 +220,11 @@ public:
 		verbosity(verbosity),
    		extract_core(extract_core)	{
 
-		// aig_strategy: F1, not implemented yet (qrp2rup.cc refuses -a)
-		(void) aig_strategy;
 		circuits.add(cnf_cert);
+		if (aig_strategy) {
+			aig.reset(new AIGERCircuit(qrpfile + ".aag"));
+			circuits.add(*aig);
+		}
 	}
 
 	vector<vector<OldLit>> read_qdimacs();

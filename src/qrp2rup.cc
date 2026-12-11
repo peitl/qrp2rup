@@ -35,10 +35,28 @@ const string HELP_MESSAGE =
 		--no-qrat  do not write the QRAT proof <qrp>.qrat\n\
 		           (it is written for false formulas only)\n\
 		--no-grat  do not write the GRAT hints <qrp>.grat\n\
+		-a, --aig-strategy  also write the strategy as ASCII AIGER <qrp>.aag\n\
+		           (needs a QDIMACS formula file; inputs and outputs are\n\
+		           named by their variables in the formula)\n\
 		\n\
 		if no qrp file is given, it is assumed that qrp=<qdimacs>.qrp\
 "
 ;
+
+// whether the file has a QDIMACS problem line ("p cnf") before anything but
+// comments
+static bool is_qdimacs_file(const string& filename) {
+	if (filename.empty())
+		return false;
+	std::ifstream in(filename);
+	string line;
+	while (std::getline(in, line)) {
+		if (line.empty() || line[0] == 'c')
+			continue;
+		return line.compare(0, 5, "p cnf") == 0;
+	}
+	return false;
+}
 
 int main(int argc, char** argv) {
     string qrpfile = "";// argv[1];
@@ -80,10 +98,7 @@ int main(int argc, char** argv) {
 		} else if (strcmp(argv[i], "--no-grat") == 0) {
 			write_grat = false;
 		} else if (strcmp(argv[i], "--aig-strategy") == 0 || strcmp(argv[i], "-a") == 0) {
-			// AIGCircuit is only a stub (it still writes CNF clauses), so refuse
-			// instead of producing a broken certificate
-			std::cout << "qrp2rup ERROR: " << argv[i] << " is not implemented yet" << std::endl;
-			exit(1);
+			aig_strategy = true;
 		} else if (strlen(argv[i]) == 0) {
 			std::cout << "qrp2rup WARNING: Skipping empty argument at possition " << i << std::endl;
 			continue;
@@ -113,6 +128,11 @@ int main(int argc, char** argv) {
 		}
 	}
 	
+	if (aig_strategy && !is_qdimacs_file(qdimacs)) {
+		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs a QDIMACS formula file (QCIR is not supported yet)" << std::endl;
+		exit(1);
+	}
+
 	if (qrpfile.length() == 0) {
         std::cout << "qrp2rup ERROR: no proof given." << std::endl;
 		exit(1);
@@ -135,6 +155,7 @@ int main(int argc, char** argv) {
 		remove((qrpfile + ".grat").c_str());
 		remove((qrpfile + ".cert").c_str());
 		remove((qrpfile + ".qrat").c_str());
+		remove((qrpfile + ".aag").c_str());
 		return 1;
 	}
 }

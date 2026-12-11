@@ -130,6 +130,12 @@ bool ProofTranslator::translate() {
 
 	// load the formula from the QDIMACS file, it's necessary in every case
 	matrix = read_qdimacs(); // sets have_formula accordingly
+	formula_max_var = max_var;
+	if (aig && !have_formula) {
+		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the QDIMACS formula file" << std::endl;
+		circuits.close_circuit();
+		return false;
+	}
 	if (have_formula) {
 		num_cnf_clauses = matrix.size();
 
@@ -384,7 +390,13 @@ bool ProofTranslator::translate() {
 	// TODO: implement different types of encoding (quadratic one-sided, multi-gates)
 	// now handled by the circuit class, legacy code is stored in circuit.hh 
 
+	if (aig)
+		set_aiger_interface();
 	circuits.close_circuit(max_var);
+	if (aig && !aig->error.empty()) {
+		std::cout << "qrp2rup ERROR: AIGER strategy: " << aig->error << std::endl;
+		return false;
+	}
 	rup.ofs.close();
 	for (ofstream& core_writer : core_writers)
 		core_writer.close();
@@ -1710,4 +1722,26 @@ NewVar ProofTranslator::make_eflit(OldVar var, NewVar phase_var) {
 //		  IO
 // #################
 
-
+/* The AIGER interface: every variable of the formula (prefix, and free
+ * variables of the matrix, which are outermost existentials), ordered by
+ * depth and then number. The strategy is for the player who is not primary
+ * (the universal player of a false formula, the existential player of a true
+ * one): its variables are the outputs, the primary player's the inputs. */
+void ProofTranslator::set_aiger_interface() {
+	vector<bool> in_formula(formula_max_var + 1, false);
+	for (OldVar v = 1; v <= formula_max_var; ++v)
+		if ((size_t) v < var_data.size() && var_data[v].declared)
+			in_formula[v] = true;
+	for (const vector<OldLit>& clause : matrix)
+		for (OldLit l : clause)
+			in_formula[abs(l)] = true;
+	vector<OldVar> vars;
+	for (OldVar v = 1; v <= formula_max_var; ++v)
+		if (in_formula[v])
+			vars.push_back(v);
+	std::sort(vars.begin(), vars.end(), [this](OldVar x, OldVar y) { return order.vars_less(x, y); });
+	vector<int32_t> inputs, outputs;
+	for (OldVar v : vars)
+		(qinfo(v, primary_type).type == primary_type ? inputs : outputs).push_back(v);
+	aig->set_interface(inputs, outputs);
+}
