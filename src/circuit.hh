@@ -35,11 +35,16 @@ class Circuit {
 	// CONST_FALSE
 	virtual void ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true) = 0;
 
-	NewVar CONST_TRUE = 0, CONST_FALSE = 0; // set by the ProofTranslator
-	ClauseCNT num_clauses = 0;
-	ClauseCNT num_gates = 0;
+	// the literals the ProofTranslator uses for the constants
+	NewVar CONST_TRUE = 0, CONST_FALSE = 0;
+	virtual void set_constants(NewVar const_true, NewVar const_false) {
+		CONST_TRUE = const_true;
+		CONST_FALSE = const_false;
+	}
+
 	virtual void close_circuit() = 0;
 	virtual void close_circuit(NewVar) = 0;
+	virtual ~Circuit() {}
 };
 
 #endif

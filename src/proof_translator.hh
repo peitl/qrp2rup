@@ -21,7 +21,7 @@
 #include "sorted_query_oracle.hh"
 #include "clause_writer.hh"
 #include "cnf_circuit.hh"
-#include "aig_circuit.hh"
+#include "circuit_pool.hh"
 #include "grat_manager.hh"
 
 #include "defaults.hh"
@@ -32,8 +32,11 @@ using std::unordered_map;
 
 class ProofTranslator {
 public:
-	// TODO: change to proper polymorphism via Circuit*
-	Circuit* cert;
+	// the CNF certificate; the GRAT hints refer to its clauses (num_clauses)
+	CNFCircuit cnf_cert;
+	// every output of the strategy: all gates go here (cnf_cert, and with -a
+	// the AIGER file once F1 is implemented)
+	CircuitPool circuits;
 	ClauseWriter rup;
 	ClauseWriter qrat;
 	GRATManager gman;
@@ -199,6 +202,7 @@ public:
 	// file; without the RUP proof, GRAT hints are not written either
 	ProofTranslator(const string& qrpfile, const string& qdimacs, int verbosity, bool extract_core, bool aig_strategy,
 			bool write_rup = true, bool write_qrat = true, bool write_grat = true) :
+		cnf_cert(qrpfile + ".cert"),
 		rup(qrpfile + ".rup", write_rup),
 		qrat(qrpfile + ".qrat", write_qrat),
 		gman(qrpfile + ".grat", GRAT_BUFFER_SIZE, write_rup && write_grat),
@@ -208,11 +212,9 @@ public:
 		verbosity(verbosity),
    		extract_core(extract_core)	{
 
-		if (aig_strategy) {
-			cert = new AIGCircuit(qrpfile + ".cert");
-		} else {
-			cert = new CNFCircuit(qrpfile + ".cert");
-		}
+		// aig_strategy: F1, not implemented yet (qrp2rup.cc refuses -a)
+		(void) aig_strategy;
+		circuits.add(cnf_cert);
 	}
 
 	vector<vector<OldLit>> read_qdimacs();

@@ -12,6 +12,7 @@ using std::string;
 class CNFCircuit : public Circuit {
 	public:
 	ofstream ofs;
+	ClauseCNT num_clauses = 0;
 
 	CNFCircuit(const string& filename) : ofs(ofstream(filename)) {
 		// print a fake prefix to the cnf--later rewrite when values are known
