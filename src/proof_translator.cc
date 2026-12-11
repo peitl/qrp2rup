@@ -1,5 +1,4 @@
 #include "proof_translator.hh"
-#include "sorted_query_oracle.hh"
 #include "defaults.hh"
 #include <climits>
 #include <iomanip>
@@ -147,7 +146,7 @@ bool ProofTranslator::translate() {
 			// for efficient comparisons 
 			// however, careful, because in the sat case, they must not be sorted!
 			for (auto& c : matrix) {
-				sort(c.begin(), c.end(), compare_lits);
+				sort(c.begin(), c.end(), order);
 				c.resize(std::distance(c.begin(), std::unique(c.begin(), c.end())));
 			}
 		}
@@ -253,7 +252,7 @@ bool ProofTranslator::translate() {
 			negate(clause_database[current_id]);
 		}
 
-		sort_and_remove_duplicate_literals(clause_database[current_id]);
+		sort_and_remove_duplicate_literals(clause_database[current_id], order);
 
 		if (parent_left == 0) {
 			// input clause / initial term
@@ -589,7 +588,7 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			reduction_ok = check_reduction(unreduced->second, clause_database[resolvent], reduced_from_unreduced, constraint_type[resolvent]);
 			if (reduction_ok == 1) {
 				for (OldLit lit : clause_database[parent_left]) {
-					if (!has_literal(clause_database[resolvent], lit)) {
+					if (!has_literal(clause_database[resolvent], lit, order)) {
 						// cannot happen if the preventive reduction is maximal
 						reduction_ok = -3;
 						break;
@@ -921,9 +920,9 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			qrat_clause.pop_back();
 
 			// now explicitly reduce var in QRAT
-			// QRAT: universal reduction requires that
-			// reduced_merged is traversed from right-to-left, i.e., it is sorted ascending by
-			// quantifier levels (this should be the case)
+			// QRAT: universal reduction requires that reduced_merged is
+			// traversed from right to left; it is sorted by quantifier depth
+			// because clauses are (LiteralOrder)
 			qrat << "u " << var << " "; qrat.write_clause(qrat_clause); 
 			qrat_clause.pop_back(); // phase literal no longer needed in qrat_clause
 
@@ -950,9 +949,9 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			qrat.write_clause(qrat_clause);
 			qrat_clause.pop_back();
 
-			// QRAT: universal reduction requires that
-			// reduced_merged is traversed from right-to-left, i.e., it is sorted ascending by
-			// quantifier levels (this should be the case)
+			// QRAT: universal reduction requires that reduced_merged is
+			// traversed from right to left; it is sorted by quantifier depth
+			// because clauses are (LiteralOrder)
 
 			qrat << "u " << -var << " "; qrat.write_clause(qrat_clause);
 
@@ -1309,11 +1308,10 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 		}
 	}
 	uint32_t min_merged_depth = std::numeric_limits<uint32_t>::max();
-	// careful! Queries are no longer in sorted order, if we use compare_lits,
-	// must use compare_lits_weak, which only compares variables
-	// queries come in increasing order of variables, but not necessarily literals
-	SortedQueryOracle oracle_c2(c2, compare_lits_weak);
-	SortedQueryOracle oracle_res(resolvent, compare_lits_weak);
+	// the queries (literals of c1 and their negations) come in increasing order
+	// of variables, but not of literals, which SortedQueryOracle allows
+	SortedQueryOracle oracle_c2(c2, order);
+	SortedQueryOracle oracle_res(resolvent, order);
 	for (int32_t lit : c1) {
 		int32_t var = abs(lit);
 		qdata q = qinfo(var, primary_type);
@@ -1382,7 +1380,7 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 	/* Since reduced_lits was populated in sorted order, we can use has_literal on it,
 	 * to determine if a given literal was already collected for reduction if it's
 	 * contained in both c1 and c2. */
-	SortedQueryOracle oracle_reduced(reduced_lits, compare_lits_weak);
+	SortedQueryOracle oracle_reduced(reduced_lits, order);
 	oracle_res.rewind();
 	//print_clause(std::cout, reduced_lits);
 	for (int32_t lit: c2) {
@@ -1407,7 +1405,7 @@ int32_t ProofTranslator::check_resolution(vector<OldLit>& c1, vector<OldLit>& c2
 			}
 		}
 	}
-	SortedQueryOracle oracle_c1(c1, compare_lits_weak);
+	SortedQueryOracle oracle_c1(c1, order);
 	oracle_c2.rewind();
 	for (int32_t lit: resolvent) {
 		if (!oracle_c1.has(lit) && !oracle_c2.has(lit)) {
@@ -1458,7 +1456,7 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 					++i1;
 					++i2;
 				}
-			} else if (var1 < var2) {
+			} else if (order.vars_less(var1, var2)) {
 				qdata q = qinfo(var1, primary_type);
 				if (q.type == primary_type && max_primary_depth < q.depth) {
 					max_primary_depth = q.depth;
@@ -1513,7 +1511,7 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 						++i2;
 					} else {
 						if (lit1 < lit2) {
-							// according to compare_lits, the negative literal comes first
+							// same variable: in the literal order, the negative literal comes first
 							if (qinfo(var1, primary_type).depth < max_primary_depth) {
 								// only push secondary clashing literals
 								resolvent.push_back(lit1);
@@ -1528,7 +1526,7 @@ vector<OldLit> ProofTranslator::resolve(const vector<OldLit>& c1, const vector<O
 						}
 					}
 				}
-			} else if (var1 < var2) {
+			} else if (order.vars_less(var1, var2)) {
 				if (kept(var1))
 					resolvent.push_back(lit1);
 				++i1;
@@ -1564,7 +1562,7 @@ int32_t ProofTranslator::check_reduction(vector<OldLit>& premise, vector<OldLit>
 		}
 	}
 	for (int32_t lit : premise) {
-		if (!has_literal(conclusion, lit)) {
+		if (!has_literal(conclusion, lit, order)) {
 			qdata q = qinfo(abs(lit), primary_type);
 			if (q.type == primary_type) {
 				return 0;
@@ -1576,7 +1574,7 @@ int32_t ProofTranslator::check_reduction(vector<OldLit>& premise, vector<OldLit>
 		}
 	}
 	for (int32_t lit : conclusion) {
-		if (!has_literal(premise, lit)) {
+		if (!has_literal(premise, lit, order)) {
 			return -2;
 		}
 	}

@@ -5,25 +5,57 @@
 
 #include <vector>
 #include <algorithm>
+#include <climits>
 
 using std::vector;
 
 
-/* This function defines a partial ordering on literals.
- * Other orderings can be used assuming that the property
- * that in any linear extension all literals on any given
- * variable form an interval holds. */
-inline bool compare_lits_weak(OldLit x, OldLit y) {
-    return abs(y) - abs(x) > 0;
-}
+/* The order of the literals in a clause: by the quantifier depth of their
+ * variable (outermost first), then by variable, then negative before positive.
+ * Sorting by depth first puts the literals of a clause in prefix order also
+ * when the variables are not numbered in prefix order, which code that
+ * processes literals right to left relies on (the QRAT reduction loops in
+ * translate_resolution_step). All literals of a variable are adjacent.
+ *
+ * Depths are those of ProofTranslator::qinfo: the prefix block for variables
+ * in the prefix; for the others 0 (free variables of QDIMACS input) or
+ * UINT_MAX (Tseitin variables of QCIR traces). The order refers to the
+ * translator's data, which must be read before any clause is sorted. */
+class LiteralOrder {
+	const vector<qdata>& var_data;
+	const bool& undeclared_are_free;
 
-inline bool compare_lits(OldLit x, OldLit y) {
-    return abs(x) < abs(y) || (abs(x) == abs(y) && x < y) ;
-}
+	public:
+	LiteralOrder(const vector<qdata>& var_data, const bool& undeclared_are_free) :
+		var_data(var_data), undeclared_are_free(undeclared_are_free) {}
 
-inline void sort_and_remove_duplicate_literals(vector<OldLit>& clause) {
+	inline uint32_t depth(OldVar var) const {
+		if ((size_t) var < var_data.size() && var_data[var].declared) {
+			return var_data[var].depth;
+		}
+		return undeclared_are_free ? 0 : UINT_MAX;
+	}
+
+	// variables by depth, then by number
+	inline bool vars_less(OldVar x, OldVar y) const {
+		uint32_t dx = depth(x), dy = depth(y);
+		return dx < dy || (dx == dy && x < y);
+	}
+
+	// the order of literals in clauses
+	inline bool operator() (OldLit x, OldLit y) const {
+		return vars_less(abs(x), abs(y)) || (abs(x) == abs(y) && x < y);
+	}
+
+	// a coarser order, which only compares the variables of the literals
+	inline bool weak(OldLit x, OldLit y) const {
+		return vars_less(abs(x), abs(y));
+	}
+};
+
+inline void sort_and_remove_duplicate_literals(vector<OldLit>& clause, const LiteralOrder& order) {
 	// sort and remove duplicate literals
-	sort(clause.begin(), clause.end(), compare_lits);
+	sort(clause.begin(), clause.end(), order);
 	clause.resize(
 			std::distance(
 				clause.begin(),
@@ -34,7 +66,7 @@ inline void sort_and_remove_duplicate_literals(vector<OldLit>& clause) {
 			);
 }
 
-// assumes both vectors are sorted by sort_and_remove_duplicate_literals
+// assumes both vectors are sorted by sort_and_remove_duplicate_literals (same order)
 inline bool setequal(const vector<OldLit>& c1, const vector<OldLit>& c2) {
 	if (c1.size() != c2.size())
 		return false;
@@ -44,10 +76,10 @@ inline bool setequal(const vector<OldLit>& c1, const vector<OldLit>& c2) {
 	return true;
 }
 
-// assumes clause is sorted by compare_lits
-inline bool has_literal(vector<int32_t>& clause, int32_t literal) {
-    std::vector<int32_t>::iterator it = std::lower_bound(clause.begin(), clause.end(), literal, compare_lits);
-    while (it != clause.end() && !compare_lits(literal, *it)) {
+// assumes clause is sorted by order
+inline bool has_literal(vector<int32_t>& clause, int32_t literal, const LiteralOrder& order) {
+    std::vector<int32_t>::iterator it = std::lower_bound(clause.begin(), clause.end(), literal, order);
+    while (it != clause.end() && !order(literal, *it)) {
         if (literal == *it)
             return true;
         it++;
@@ -55,37 +87,28 @@ inline bool has_literal(vector<int32_t>& clause, int32_t literal) {
     return false;
 }
 
-// assumes clause is sorted by compare_lits
-inline bool has_literal(std::vector<int32_t>::iterator begin, std::vector<int32_t>::iterator end, int32_t literal) {
-    std::vector<int32_t>::iterator it = std::lower_bound(begin, end, literal, compare_lits);
-    while (it != end && !compare_lits(literal, *it)) {
-        if (literal == *it)
-            return true;
-        it++;
-    }
-    return false;
-}
-
+/* Answers membership queries of literals in data. data has to be sorted by
+ * order, and the queries must come in increasing order of their variables
+ * (literals are compared by order.weak, so the sign of consecutive queries on
+ * one variable does not matter). */
 class SortedQueryOracle {
-    // data has to be sorted by less, otherwise doesn't work
-    // moreover, queries must come in sorted order
     std::vector<int32_t>& data;
     size_t next, end;
-    bool (*less) (int32_t, int32_t);
+    const LiteralOrder& order;
 
     public:
-    SortedQueryOracle (std::vector<int32_t>& data, bool (*less) (int32_t, int32_t)) : data(data), next(0), end(data.size()), less(less) {}
+    SortedQueryOracle (std::vector<int32_t>& data, const LiteralOrder& order) : data(data), next(0), end(data.size()), order(order) {}
 
     inline bool done() {
         return next == end;
     }
 
     bool has(int32_t query) {
-        while (!done() && less(data[next], query)) {
+        while (!done() && order.weak(data[next], query)) {
             next++;
         }
         size_t tmp = next;
-        while (tmp != end && !less(query, data[tmp])) {
+        while (tmp != end && !order.weak(query, data[tmp])) {
             if (data[tmp] == query)
                 return true;
             tmp++;

@@ -1,0 +1,18 @@
+c B17: variables not numbered in prefix order; the last step reduces the merged
+c literals 4* and 10*, and the phase of 4* is 6, right of 10. qrp2rup must reduce
+c 4* before 10* in QRAT (minimized from qbfuzz.py seed 52311246, by fuzz.sh)
+p cnf 10 9
+e 3 5 0
+a 10 0
+e 6 7 9 0
+a 4 0
+e 1 2 8 0
+-3 5 0
+1 0
+3 -10 0
+-9 -7 0
+2 9 0
+7 -5 4 0
+6 -4 10 0
+-6 -2 -8 0
+-1 8 0

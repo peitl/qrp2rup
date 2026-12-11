@@ -18,6 +18,7 @@
 // --------------------------------------
 
 #include "types.hh"
+#include "sorted_query_oracle.hh"
 #include "clause_writer.hh"
 #include "cnf_circuit.hh"
 #include "aig_circuit.hh"
@@ -48,6 +49,8 @@ public:
 	vector<qdata> var_data;
 	// whether undeclared variables are free variables (see qinfo)
 	bool undeclared_are_free = false;
+	// the order of literals in clauses (by depth, see LiteralOrder)
+	LiteralOrder order {var_data, undeclared_are_free};
 
 	/* The quantifier data of var in a constraint whose primary type is
 	 * primary_type. Declared variables have the data of their prefix block.
@@ -62,11 +65,9 @@ public:
 	inline qdata qinfo(OldVar var, int primary_type) const {
 		if ((size_t) var < var_data.size() && var_data[var].declared) {
 			return var_data[var];
-		} else if (undeclared_are_free) {
-			return {0, 0, false};
-		} else {
-			return {UINT_MAX, (uint8_t) primary_type, false};
 		}
+		// the depth (0 or UINT_MAX) as in the literal order
+		return {order.depth(var), (uint8_t) (undeclared_are_free ? 0 : primary_type), false};
 	}
 
 	unordered_map<QRP_ClauseID, vector<OldVar>> clause_database;
