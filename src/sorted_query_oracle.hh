@@ -5,6 +5,7 @@
 
 #include <vector>
 #include <algorithm>
+#include <cassert>
 #include <climits>
 
 using std::vector;
@@ -90,11 +91,13 @@ inline bool has_literal(vector<int32_t>& clause, int32_t literal, const LiteralO
 /* Answers membership queries of literals in data. data has to be sorted by
  * order, and the queries must come in increasing order of their variables
  * (literals are compared by order.weak, so the sign of consecutive queries on
- * one variable does not matter). */
+ * one variable does not matter). A query out of order would be answered
+ * "absent" without notice; builds without NDEBUG assert the order. */
 class SortedQueryOracle {
     std::vector<int32_t>& data;
     size_t next, end;
     const LiteralOrder& order;
+    int32_t last_query = 0; // 0: no query since construction or rewind
 
     public:
     SortedQueryOracle (std::vector<int32_t>& data, const LiteralOrder& order) : data(data), next(0), end(data.size()), order(order) {}
@@ -104,6 +107,8 @@ class SortedQueryOracle {
     }
 
     bool has(int32_t query) {
+        assert(last_query == 0 || !order.weak(query, last_query));
+        last_query = query;
         while (!done() && order.weak(data[next], query)) {
             next++;
         }
@@ -122,6 +127,7 @@ class SortedQueryOracle {
 
     inline void rewind() {
         next = 0;
+        last_query = 0;
     }
 };
 
