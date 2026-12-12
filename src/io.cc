@@ -320,15 +320,20 @@ bool is_qcir_file(const string& filename) {
 	return false;
 }
 
-/* Reads the QCIR formula file, for now only to raise max_var over all its
+/* Reads the QCIR formula file, for now only (1) to raise max_var over all its
  * variables (prefix, output, gate names and gate inputs), so that fresh
  * variables do not collide with gate variables that the trace does not
- * mention (B22). The gates are not checked against the trace. Returns false
+ * mention (B22), and (2) to check that the trace's prefix declares exactly
+ * the file's prefix variables, with the same quantifiers (free variables are
+ * existential), so that no gate variable is declared and the AIGER interface
+ * is the file's. The gates are not checked against the trace. Returns false
  * (with a message) if a variable name is not an integer (named variables are
- * not supported yet). */
+ * not supported yet) or the prefixes do not match. */
 bool ProofTranslator::read_qcir() {
 	ifstream in(qdimacs);
 	string line;
+	// quantifier of each prefix variable of the file: 'e' or 'a', 0 if none
+	vector<char> qcir_quantifier;
 	while (std::getline(in, line)) {
 		size_t i = line.find_first_not_of(" \t\r");
 		if (i == string::npos || line[i] == '#')
@@ -342,9 +347,16 @@ bool ProofTranslator::read_qcir() {
 				c = ' ';
 		std::istringstream iss(spaced);
 		string token;
+		char quantifier = 0;
 		for (size_t k = 0; iss >> token; ++k) {
-			if (k == (gate ? 1 : 0))
+			if (k == (gate ? 1 : 0)) {
+				std::transform(token.begin(), token.end(), token.begin(), tolower);
+				if (!gate && (token == "exists" || token == "free"))
+					quantifier = 'e';
+				else if (!gate && token == "forall")
+					quantifier = 'a';
 				continue;
+			}
 			char* end;
 			long int lit = strtol(token.c_str(), &end, 10);
 			if (end == token.c_str() || *end != '\0') {
@@ -355,6 +367,22 @@ bool ProofTranslator::read_qcir() {
 			}
 			if (std::labs(lit) > max_var)
 				max_var = std::labs(lit);
+			if (quantifier) {
+				if ((size_t) lit >= qcir_quantifier.size())
+					qcir_quantifier.resize(lit + 1, 0);
+				qcir_quantifier[lit] = quantifier;
+			}
+		}
+	}
+	size_t n = std::max(qcir_quantifier.size(), var_data.size());
+	for (size_t v = 1; v < n; ++v) {
+		char in_file = v < qcir_quantifier.size() ? qcir_quantifier[v] : 0;
+		char in_trace = v < var_data.size() && var_data[v].declared ? (var_data[v].type == 1 ? 'a' : 'e') : 0;
+		if (in_file != in_trace) {
+			auto describe = [](char q) { return string(q == 'a' ? "universal" : q == 'e' ? "existential" : "not in the prefix"); };
+			std::cout << "qrp2rup ERROR: the prefix of the trace does not match the QCIR file: variable " << v
+				<< " is " << describe(in_trace) << " in the trace, " << describe(in_file) << " in the QCIR file" << std::endl;
+			return false;
 		}
 	}
 	return true;

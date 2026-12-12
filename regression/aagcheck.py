@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Checks an AIGER strategy written by qrp2rup -a.
 
-Usage: aagcheck.py FORMULA.qdimacs STRATEGY.aag true|false CNF_OUT
+Usage: aagcheck.py FORMULA STRATEGY.aag true|false CNF_OUT
+
+FORMULA is QDIMACS, or QCIR if it ends in .qcir.
 
 Static checks (exit code 1 and a message if one fails):
   - the header is "aag M I 0 O A" and M covers every variable;
   - the outputs are exactly the variables of the strategy's player (universal
     if the formula is false, existential if it is true), unnegated, and the
     inputs exactly the other player's; free variables (in the matrix but not
-    in the prefix) count as outermost existentials;
+    in the prefix) count as outermost existentials, and so do the free(...)
+    variables of a QCIR formula; QCIR gate variables are neither, and must not
+    occur in the AIG;
   - every AND is defined once, no input is defined, every literal read and
     every output is defined (an AND or an input), and there is no cycle;
   - no output depends on an input at its own or a deeper quantifier level.
@@ -16,9 +20,14 @@ Static checks (exit code 1 and a message if one fails):
 Writes CNF_OUT, which is unsatisfiable iff the strategy wins: the ANDs as
 clauses (AIGER variable v is CNF variable v, so inputs and outputs are the
 formula's variables), conjoined with the matrix if the formula is false, or
-with the negated matrix if it is true. The caller runs a SAT solver on it.
+with the negated matrix if it is true. For QCIR the matrix is the Tseitin
+encoding of the gates (qcir2cnf.py) with the output unit, or with the negated
+output unit. The caller runs a SAT solver on it.
 """
+import re
 import sys
+
+import qcir2cnf
 
 
 def parse_qdimacs(path):
@@ -45,8 +54,44 @@ def parse_qdimacs(path):
     return depth, existential, matrix
 
 
+def parse_qcir(path):
+    """Prefix (as parse_qdimacs, free variables at depth 0), the Tseitin
+    clauses of the gates, the gate variables, and the output literal."""
+    depth, existential = {}, {}
+    level, last, output = 0, None, None
+    with open(path) as f:
+        for raw in f:
+            line = raw.strip()
+            m = re.match(r'(exists|forall|free)\s*\((.*)\)$', line, re.I)
+            if m:
+                q = m.group(1).lower()
+                if q == 'free':
+                    d = 0
+                else:
+                    if q != last:
+                        level, last = level + 1, q
+                    d = level
+                for x in m.group(2).split(','):
+                    if x.strip():
+                        depth[int(x)] = d
+                        existential[int(x)] = q != 'forall'
+                continue
+            m = re.match(r'output\s*\((.*)\)$', line, re.I)
+            if m:
+                output = int(m.group(1))
+    gates = qcir2cnf.parse_gates(path)
+    clauses = [c for g, op, inputs in gates for c in qcir2cnf.tseitin(g, op, inputs)]
+    return depth, existential, clauses, {g for g, _, _ in gates}, output
+
+
 def check(formula, aag, value):
-    depth, existential, matrix = parse_qdimacs(formula)
+    qcir = formula.endswith('.qcir')
+    if qcir:
+        depth, existential, tseitin, gate_vars, output = parse_qcir(formula)
+        matrix = []
+    else:
+        depth, existential, matrix = parse_qdimacs(formula)
+        gate_vars = set()
     with open(aag) as f:
         lines = f.read().split('\n')
     header = lines[0].split()
@@ -89,6 +134,9 @@ def check(formula, aag, value):
     all_vars = [x // 2 for t in ands for x in t] + [x // 2 for x in inputs + outputs]
     if all_vars and M < max(all_vars):
         errors.append('M = %d is smaller than variable %d' % (M, max(all_vars)))
+    in_aig_gates = sorted(gate_vars.intersection(all_vars))
+    if in_aig_gates:
+        errors.append('QCIR gate variables in the AIG: %s' % ' '.join(map(str, in_aig_gates[:5])))
     if errors:
         return errors, None
 
@@ -140,7 +188,11 @@ def check(formula, aag, value):
         o = lhs // 2
         clauses += [[-o, cnf_lit(a)], [-o, cnf_lit(b)], [o, -cnf_lit(a), -cnf_lit(b)]]
     num_vars = true_var
-    if value == 'false':
+    if qcir:
+        # the gate variables do not occur in the AIG (checked above), and the
+        # AIG's own nodes are numbered above the formula's variables
+        clauses += tseitin + [[output if value == 'false' else -output]]
+    elif value == 'false':
         clauses += matrix
     else:
         # some clause is falsified: s_i -> (every literal of clause i false)
@@ -150,7 +202,7 @@ def check(formula, aag, value):
             selectors.append(num_vars)
             clauses += [[-num_vars, -lit] for lit in clause]
         clauses.append(selectors)
-    num_vars = max([num_vars] + [abs(l) for c in matrix for l in c])
+    num_vars = max([num_vars] + [abs(l) for c in clauses for l in c])
     return errors, (num_vars, clauses)
 
 

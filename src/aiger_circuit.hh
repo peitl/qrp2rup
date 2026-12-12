@@ -36,8 +36,12 @@ class AIGERCircuit : public Circuit {
 	~AIGERCircuit();
 
 	// the formula's variables for the AIGER interface, in the order to write:
-	// inputs are the opponent's variables, outputs the strategy's variables
-	void set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs);
+	// inputs are the opponent's variables, outputs the strategy's variables.
+	// formula_max_var is the formula's largest variable: a variable up to it
+	// that is neither an input nor an output (a QCIR gate variable) must not
+	// occur in the strategy, which would then depend on it (close fails)
+	void set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs,
+			int32_t formula_max_var);
 
 	void or_gate(NewVar output, vector<NewLit>::const_iterator begin,
 			vector<NewLit>::const_iterator end) override;
@@ -65,6 +69,7 @@ class AIGERCircuit : public Circuit {
 	uint64_t num_records = 0; // ANDs in the temporary file
 	vector<bool> defined, used, is_input, is_output;
 	vector<int32_t> inputs, outputs;
+	int32_t formula_max_var = 0;
 
 	void fail(const string& message);
 	static void mark(vector<bool>& set, int32_t var);

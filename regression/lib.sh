@@ -170,7 +170,7 @@ check_header() {
 #           a copy of the formula with its free variables bound, if it has any)
 #   noqrat  for true formulas: qrp2rup writes no QRAT proof <trace>.qrat (it
 #           would refute the negated formula, which no checker is given)
-#   aig     for formulas given as a QDIMACS formula file only (qrp2rup then runs with
+#   aig     for formulas given as a formula file only (qrp2rup then runs with
 #           -a), and only if aigtoaig is found: aigtoaig reads the AIGER
 #           strategy <trace>.aag; aagcheck.py checks its interface, definitions
 #           and dependencies, and cadical finds the AIG conjoined with the
@@ -185,7 +185,7 @@ check_translation() {
 	fi
 
 	local aig_opt=""
-	[[ $HAVE_AIG == 1 && -n "$qdimacs" ]] && aig_opt="-a"
+	[[ $HAVE_AIG == 1 && -n "$formula" ]] && aig_opt="-a"
 	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $formula > "$dir/qrp2rup.log" 2>&1
 	code=$?
 	grep -q '^OK$' "$dir/qrp2rup.log" && ok=1 || ok=0
@@ -263,7 +263,7 @@ check_translation() {
 	fi
 
 	if [[ -n "$aig_opt" ]]; then
-		check_aig "$dir" "$trace" "$value" "$qdimacs"
+		check_aig "$dir" "$trace" "$value" "$formula"
 	fi
 }
 

@@ -34,7 +34,7 @@ See `./qrp2rup --help` for all options.
 ### QCIR
 
 For a trace of a QCIR formula (from Qute), give the QCIR file as the formula: `./qrp2rup <qrpfile> <qcirfile>` (it is recognized by its first line, which starts with `#`).
-Of the QCIR file only the variable numbers are used for now, so that the fresh variables of the strategy do not collide with gate variables; the axioms of the trace are not checked against its gates, and the combined CNF contains the axioms of the trace instead of the formula.
+Of the QCIR file only the variable numbers and the prefix are used for now: the fresh variables of the strategy are numbered above all its variables, so that they do not collide with gate variables, and the prefix of the trace must declare exactly the file's prefix variables, with the same quantifiers. The axioms of the trace are not checked against the gates, and the combined CNF contains the axioms of the trace instead of the formula.
 Variable names must be integers.
 Without the formula file, a fresh variable can get the number of a gate that the trace does not mention, and the strategy then contradicts that gate's definition.
 `regression/qcir2cnf.py` writes the Tseitin encoding of a QCIR file's gates, for example to check that the strategy CNF is consistent with it.
@@ -42,20 +42,22 @@ Without the formula file, a fresh variable can get the number of a gate that the
 ### Strategy as an AIGER circuit
 
 With `-a` (`--aig-strategy`), `qrp2rup` additionally writes the strategy as an and-inverter graph in the ASCII [AIGER](https://fmv.jku.at/aiger/) format to `<qrpfile>.aag`.
-This needs the QDIMACS formula file (QCIR input is not supported yet).
+This needs the formula file, QDIMACS or QCIR.
 
-- The strategy is for the winning player: for a false formula, the outputs are the universal variables and the inputs the existential ones; for a true formula, the other way round. Variables that occur in the matrix but not in the prefix (free variables) count as outermost existentials.
+- The strategy is for the winning player: for a false formula, the outputs are the universal variables and the inputs the existential ones; for a true formula, the other way round. Variables that occur in the matrix but not in the prefix (free variables) count as outermost existentials, and so do the `free(...)` variables of a QCIR formula.
+- For QCIR, the inputs and outputs are the prefix variables only: the strategy never depends on gate variables, because Qute places them after all prefix variables (`qrp2rup` fails if one occurs in the strategy, and also if the prefix of the trace differs from the QCIR file's).
 - Inputs and outputs keep their numbers from the formula: variable `v` is AIGER literal `2v`, and the symbol table names each input and output by its variable number. They are listed by quantifier level, then by number. Each output depends only on inputs quantified to its left.
 - The circuit has no latches and is not simplified (gates are translated one by one, values the proof leaves open become constant false); run an AIG tool such as [ABC](https://github.com/berkeley-abc/abc) to simplify it.
 - The other outputs are the same with and without `-a`.
 
-`regression/aagcheck.py` checks such a file against the formula and writes a CNF that is unsatisfiable if and only if the strategy wins.
+`regression/aagcheck.py` checks such a file against the formula (QDIMACS or QCIR) and writes a CNF that is unsatisfiable if and only if the strategy wins.
 
 ## Limitations and Roadmap
 
 At the moment `qrp2rup`
 
-- extracts the strategy as CNF, and as AIGER (`-a`) only for QDIMACS input
+- reads only the variable numbers and the prefix of a QCIR formula file: the axioms of the trace are not checked against its gates
+- does not support named (non-integer) variables
 - has limited capabilities for core extraction
 - has limited support for enumeration proofs (should be able to handle proofs emitted by `qute --enumerate`, but support is experimental)
 

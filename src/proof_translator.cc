@@ -146,8 +146,8 @@ bool ProofTranslator::translate() {
 		matrix = read_qdimacs(); // sets have_formula accordingly
 	}
 	formula_max_var = max_var;
-	if (aig && !have_formula) {
-		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the QDIMACS formula file" << std::endl;
+	if (aig && !have_formula && !formula_is_qcir) {
+		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the formula file (QDIMACS or QCIR)" << std::endl;
 		circuits.close_circuit();
 		return false;
 	}
@@ -1738,7 +1738,8 @@ NewVar ProofTranslator::make_eflit(OldVar var, NewVar phase_var) {
 // #################
 
 /* The AIGER interface: every variable of the formula (prefix, and free
- * variables of the matrix, which are outermost existentials), ordered by
+ * variables of a QDIMACS matrix, which are outermost existentials; not the
+ * gate variables of a QCIR formula, whose matrix is not read), ordered by
  * depth and then number. The strategy is for the player who is not primary
  * (the universal player of a false formula, the existential player of a true
  * one): its variables are the outputs, the primary player's the inputs. */
@@ -1758,5 +1759,5 @@ void ProofTranslator::set_aiger_interface() {
 	vector<int32_t> inputs, outputs;
 	for (OldVar v : vars)
 		(qinfo(v, primary_type).type == primary_type ? inputs : outputs).push_back(v);
-	aig->set_interface(inputs, outputs);
+	aig->set_interface(inputs, outputs, formula_max_var);
 }

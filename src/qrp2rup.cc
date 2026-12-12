@@ -36,8 +36,8 @@ const string HELP_MESSAGE =
 		           (it is written for false formulas only)\n\
 		--no-grat  do not write the GRAT hints <qrp>.grat\n\
 		-a, --aig-strategy  also write the strategy as ASCII AIGER <qrp>.aag\n\
-		           (needs a QDIMACS formula file; inputs and outputs are\n\
-		           named by their variables in the formula)\n\
+		           (needs the formula file, QDIMACS or QCIR; inputs and\n\
+		           outputs are named by their variables in the formula)\n\
 		\n\
 		formula is QDIMACS, or QCIR (recognized by its first line, which\n\
 		starts with #); of a QCIR file only the variable numbers are used,\n\
@@ -46,21 +46,6 @@ const string HELP_MESSAGE =
 		if no qrp file is given, it is assumed that qrp=<formula>.qrp\
 "
 ;
-
-// whether the file has a QDIMACS problem line ("p cnf") before anything but
-// comments
-static bool is_qdimacs_file(const string& filename) {
-	if (filename.empty())
-		return false;
-	std::ifstream in(filename);
-	string line;
-	while (std::getline(in, line)) {
-		if (line.empty() || line[0] == 'c')
-			continue;
-		return line.compare(0, 5, "p cnf") == 0;
-	}
-	return false;
-}
 
 int main(int argc, char** argv) {
     string qrpfile = "";// argv[1];
@@ -133,8 +118,8 @@ int main(int argc, char** argv) {
 		}
 	}
 	
-	if (aig_strategy && !is_qdimacs_file(qdimacs)) {
-		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs a QDIMACS formula file (QCIR is not supported yet)" << std::endl;
+	if (aig_strategy && qdimacs.empty()) {
+		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the formula file (QDIMACS or QCIR)" << std::endl;
 		exit(1);
 	}
 

@@ -35,9 +35,11 @@ bool AIGERCircuit::member(const vector<bool>& set, int32_t var) {
 	return (size_t) var < set.size() && set[var];
 }
 
-void AIGERCircuit::set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs) {
+void AIGERCircuit::set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs,
+		int32_t formula_max_var) {
 	this->inputs = inputs;
 	this->outputs = outputs;
+	this->formula_max_var = formula_max_var;
 	for (int32_t v : inputs) mark(is_input, v);
 	for (int32_t v : outputs) mark(is_output, v);
 }
@@ -194,6 +196,13 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 	for (int32_t v : inputs)
 		if (member(defined, v))
 			fail("input variable " + std::to_string(v) + " is defined by a gate");
+	// a gate variable of a QCIR formula in the strategy: an extraction bug,
+	// or a solver that places gate variables inside the prefix
+	for (int32_t v = 1; v <= formula_max_var; ++v)
+		if ((member(used, v) || member(defined, v)) && !member(is_input, v) && !member(is_output, v)) {
+			fail("variable " + std::to_string(v) + " of the formula is neither an input nor an output (a gate variable?), but the strategy uses it");
+			break;
+		}
 	if ((int64_t) max_var + num_nodes > MAX_RECORD_VAR)
 		fail("too many variables");
 	if (!error.empty()) {
