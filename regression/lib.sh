@@ -87,6 +87,40 @@ repair_header() {
 		}' "$1" > "$2"
 }
 
+# bind_free QDIMACS OUT: returns 1 and writes nothing if every variable of the
+# matrix is in the prefix; otherwise writes QDIMACS with its free variables
+# bound in an outermost existential block (added to the first block if that
+# is existential, else in front of it) and returns 0. qrp2rup treats free
+# variables as outermost existentials (B18), but dqrat-check refuses them.
+bind_free() {
+	awk -v out="$2" '
+		/^c/ { next }
+		/^p/ { header = $0; next }
+		/^[ae] / {
+			nblocks++
+			type[nblocks] = $1
+			vars[nblocks] = ""
+			for (i = 2; i < NF; i++) { bound[$i] = 1; vars[nblocks] = vars[nblocks] " " $i }
+			next
+		}
+		NF > 0 {
+			nclauses++
+			lines[nclauses] = $0
+			for (i = 1; i <= NF; i++) {
+				v = ($i < 0 ? -$i : $i)
+				if (v != 0 && !(v in bound) && !(v in seen)) { seen[v] = 1; free = free " " v }
+			}
+		}
+		END {
+			if (free == "") exit 1
+			print header > out
+			if (nblocks > 0 && type[1] == "e") { vars[1] = free vars[1] }
+			else print "e" free " 0" > out
+			for (b = 1; b <= nblocks; b++) print type[b] vars[b] " 0" > out
+			for (i = 1; i <= nclauses; i++) print lines[i] > out
+		}' "$1"
+}
+
 # check_header CNF: prints nothing and returns 0 if the header is fine,
 # otherwise prints the problem
 check_header() {
@@ -129,7 +163,8 @@ check_header() {
 #   cert    the strategy CNF <trace>.cert on its own is satisfiable (sanity check
 #           against a vacuous, inconsistent strategy)
 #   dqrat   for false formulas given as a formula file only, and only if
-#           dqrat-check is found: dqrat-check verifies <trace>.qrat
+#           dqrat-check is found: dqrat-check verifies <trace>.qrat (against
+#           a copy of the formula with its free variables bound, if it has any)
 #   noqrat  for true formulas: qrp2rup writes no QRAT proof <trace>.qrat (it
 #           would refute the negated formula, which no checker is given)
 #   aig     for formulas given as a formula file only (qrp2rup then runs with
@@ -196,7 +231,9 @@ check_translation() {
 	fi
 
 	if [[ $HAVE_DQRAT == 1 && -n "$formula" && "$value" == false ]]; then
-		timeout "$TIMEOUT" "$DQRATCHECK" "$formula" "$trace.qrat" > "$dir/dqrat-check.log" 2>&1
+		local dqrat_formula="$formula"
+		bind_free "$formula" "$dir/dqrat-formula.qdimacs" && dqrat_formula="$dir/dqrat-formula.qdimacs"
+		timeout "$TIMEOUT" "$DQRATCHECK" "$dqrat_formula" "$trace.qrat" > "$dir/dqrat-check.log" 2>&1
 		if [[ $? == 124 ]]; then
 			problems+=("dqrat: dqrat-check timed out after $TIMEOUT s")
 			[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT

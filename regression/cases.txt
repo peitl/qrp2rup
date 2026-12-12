@@ -26,6 +26,7 @@ t3-depqbf-ld.qdimacs       true   pass
 reduction-order-depqbf-ld.qdimacs  false  pass    # B17 with long-distance merges by DepQBF (5 deeper than 9)
 depqbf-weakening.qdimacs   true   pass    # DepQBF reduces an initial term less than qrp2rup's preventive reduction (found by fuzz.sh)
 free-variables-depqbf.qdimacs  true   pass    # B18: free variables (not in the prefix), reduced from a term
+free-variables-false-depqbf.qdimacs  false  pass  # free variables in a false formula: the dqrat check binds them (qbfuzz seed 27, free.py)
 
 # Trace by the fuzzer's Qute (~/bin/qute), found by fuzz.sh and minimized with qbfdd.py
 reduction-order.qdimacs    false  pass    # B17: merged literals 4* and 10* reduced at once; QRAT must reduce 4* first though 4 < 10
