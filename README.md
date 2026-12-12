@@ -23,6 +23,8 @@ cmake -Bbuild
 cmake --build build
 ```
 
+The default build type is `Release` (optimized, without assertions); for a build with assertions and debug information pass `-DCMAKE_BUILD_TYPE=Debug` to the first command.
+
 ## Usage
 
 Check a proof with `./qrp2rup <qrpfile>`.
