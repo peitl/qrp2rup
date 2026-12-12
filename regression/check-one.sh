@@ -6,8 +6,7 @@
 #
 # Usage: regression/check-one.sh FORMULA [OUTDIR]
 #
-# FORMULA is QDIMACS, or QCIR if it ends in .qcir (Qute only; qrp2rup then
-# runs without the formula file, which only the checks use). If OUTDIR is given, the trace, all qrp2rup
+# FORMULA is QDIMACS, or QCIR if it ends in .qcir (Qute only). If OUTDIR is given, the trace, all qrp2rup
 # outputs and the logs are written there and kept; otherwise a temporary
 # directory is used and removed.
 #

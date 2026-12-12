@@ -26,7 +26,7 @@ int increase_verbosity_from_param(char * param) {
 }
 
 const string HELP_MESSAGE =
-"USAGE: qrp2rup [-v[v[v]]] [-q] [--core] qrp [qdimacs]\n\
+"USAGE: qrp2rup [-v[v[v]]] [-q] [--core] qrp [formula]\n\
 		\n\
 		-v       increases verbosity\n\
 		-q       turns off all output\n\
@@ -39,7 +39,11 @@ const string HELP_MESSAGE =
 		           (needs a QDIMACS formula file; inputs and outputs are\n\
 		           named by their variables in the formula)\n\
 		\n\
-		if no qrp file is given, it is assumed that qrp=<qdimacs>.qrp\
+		formula is QDIMACS, or QCIR (recognized by its first line, which\n\
+		starts with #); of a QCIR file only the variable numbers are used,\n\
+		so that fresh variables do not collide with gate variables\n\
+		\n\
+		if no qrp file is given, it is assumed that qrp=<formula>.qrp\
 "
 ;
 
@@ -116,6 +120,7 @@ int main(int argc, char** argv) {
 	if (qdimacs.length() == 0) {
         //std::cout << "qrp2rup ERROR: Please, specify a QDIMACS and optionally a proof file to work with." << std::endl;
         std::cout << "qrp2rup WARNING: No formula file, will check the proof for internal consistency" << std::endl;
+        std::cout << "qrp2rup WARNING: fresh variables may collide with formula variables that the trace does not mention (give the QDIMACS or QCIR file)" << std::endl;
 		//exit(1);
 	} else {
 		if (!std::ifstream(qdimacs).good()) {

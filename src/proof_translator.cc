@@ -42,9 +42,15 @@ bool ProofTranslator::translate() {
 	if (!read_prefix(qrp, matrix_begin)) {
 		return false;
 	}
-	// a QRP trace (DepQBF) or a formula file means QDIMACS input, where
-	// variables not in the prefix are free (see qinfo)
-	undeclared_are_free = proof_is_qrp || !qdimacs.empty();
+	formula_is_qcir = !qdimacs.empty() && is_qcir_file(qdimacs);
+	if (formula_is_qcir && proof_is_qrp) {
+		std::cout << "qrp2rup ERROR: a trace in QRP format (DepQBF) cannot come from a QCIR formula" << std::endl;
+		circuits.close_circuit();
+		return false;
+	}
+	// a QRP trace (DepQBF) or a QDIMACS formula file means QDIMACS input,
+	// where variables not in the prefix are free (see qinfo)
+	undeclared_are_free = proof_is_qrp || (!qdimacs.empty() && !formula_is_qcir);
 
 	// BEGIN FIRST PASS ---------------------------------
 	
@@ -128,8 +134,17 @@ bool ProofTranslator::translate() {
 	spare_QRP_IDs[0] = max_id + 1;
 	spare_QRP_IDs[1] = max_id + 2;
 
-	// load the formula from the QDIMACS file, it's necessary in every case
-	matrix = read_qdimacs(); // sets have_formula accordingly
+	// load the formula from the QDIMACS file, it's necessary in every case;
+	// of a QCIR file only the variables are read
+	if (formula_is_qcir) {
+		have_formula = false;
+		if (!read_qcir()) {
+			circuits.close_circuit();
+			return false;
+		}
+	} else {
+		matrix = read_qdimacs(); // sets have_formula accordingly
+	}
 	formula_max_var = max_var;
 	if (aig && !have_formula) {
 		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the QDIMACS formula file" << std::endl;

@@ -31,6 +31,14 @@ Optionally specify a QDIMACS file with `./qrp2rup <qrpfile> <qdimacs>`.
 
 See `./qrp2rup --help` for all options.
 
+### QCIR
+
+For a trace of a QCIR formula (from Qute), give the QCIR file as the formula: `./qrp2rup <qrpfile> <qcirfile>` (it is recognized by its first line, which starts with `#`).
+Of the QCIR file only the variable numbers are used for now, so that the fresh variables of the strategy do not collide with gate variables; the axioms of the trace are not checked against its gates, and the combined CNF contains the axioms of the trace instead of the formula.
+Variable names must be integers.
+Without the formula file, a fresh variable can get the number of a gate that the trace does not mention, and the strategy then contradicts that gate's definition.
+`regression/qcir2cnf.py` writes the Tseitin encoding of a QCIR file's gates, for example to check that the strategy CNF is consistent with it.
+
 ### Strategy as an AIGER circuit
 
 With `-a` (`--aig-strategy`), `qrp2rup` additionally writes the strategy as an and-inverter graph in the ASCII [AIGER](https://fmv.jku.at/aiger/) format to `<qrpfile>.aag`.

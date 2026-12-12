@@ -143,9 +143,8 @@ check_header() {
 
 # check_translation DIR TRACE VALUE [FORMULA]
 #
-# Runs qrp2rup on TRACE (with FORMULA if given and QDIMACS; a QCIR formula,
-# ending in .qcir, is used by the checks only) and checks its outputs; logs
-# go to DIR. VALUE is the truth value of the formula (true or false). Sets:
+# Runs qrp2rup on TRACE (with FORMULA if given: QDIMACS, or QCIR if it ends
+# in .qcir) and checks its outputs; logs go to DIR. VALUE is the truth value of the formula (true or false). Sets:
 #   code        exit code of qrp2rup
 #   ok          1 if qrp2rup printed OK, else 0
 #   problems    array of messages, empty if every check succeeded
@@ -187,7 +186,7 @@ check_translation() {
 
 	local aig_opt=""
 	[[ $HAVE_AIG == 1 && -n "$qdimacs" ]] && aig_opt="-a"
-	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $qdimacs > "$dir/qrp2rup.log" 2>&1
+	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $formula > "$dir/qrp2rup.log" 2>&1
 	code=$?
 	grep -q '^OK$' "$dir/qrp2rup.log" && ok=1 || ok=0
 

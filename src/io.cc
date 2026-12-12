@@ -309,6 +309,57 @@ vector<vector<OldLit>> ProofTranslator::read_qdimacs() {
 	return matrix;
 }
 
+bool is_qcir_file(const string& filename) {
+	ifstream in(filename);
+	string line;
+	while (std::getline(in, line)) {
+		size_t i = line.find_first_not_of(" \t\r");
+		if (i != string::npos)
+			return line[i] == '#';
+	}
+	return false;
+}
+
+/* Reads the QCIR formula file, for now only to raise max_var over all its
+ * variables (prefix, output, gate names and gate inputs), so that fresh
+ * variables do not collide with gate variables that the trace does not
+ * mention (B22). The gates are not checked against the trace. Returns false
+ * (with a message) if a variable name is not an integer (named variables are
+ * not supported yet). */
+bool ProofTranslator::read_qcir() {
+	ifstream in(qdimacs);
+	string line;
+	while (std::getline(in, line)) {
+		size_t i = line.find_first_not_of(" \t\r");
+		if (i == string::npos || line[i] == '#')
+			continue;
+		// "exists(1, 2)", "output(9)": a keyword, then variables;
+		// "9 = and(1, -2)": the gate variable, the gate type, the inputs
+		bool gate = line.find('=') != string::npos;
+		string spaced = line;
+		for (char& c : spaced)
+			if (c == '(' || c == ')' || c == ',' || c == '=')
+				c = ' ';
+		std::istringstream iss(spaced);
+		string token;
+		for (size_t k = 0; iss >> token; ++k) {
+			if (k == (gate ? 1 : 0))
+				continue;
+			char* end;
+			long int lit = strtol(token.c_str(), &end, 10);
+			if (end == token.c_str() || *end != '\0') {
+				std::cout << "qrp2rup ERROR: QCIR variable names must be integers (named variables are not supported yet): '"
+					<< token << "' in the line" << std::endl;
+				std::cout << line << std::endl;
+				return false;
+			}
+			if (std::labs(lit) > max_var)
+				max_var = std::labs(lit);
+		}
+	}
+	return true;
+}
+
 QRP_ClauseID ProofTranslator::read_proof_line(const char * line,
 		QRP_ClauseID& parent_left,
 		vector<QRP_ClauseID>& parents_right,

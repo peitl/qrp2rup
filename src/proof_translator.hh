@@ -49,6 +49,9 @@ public:
 	string qdimacs;
 
 	bool have_formula = true;
+	// whether the formula file is QCIR: then only its variables are read (see
+	// read_qcir), and have_formula is false
+	bool formula_is_qcir = false;
 	
 	// quantifier data of the variables in the prefix, indexed by variable;
 	// entries of variables not in the prefix are not declared (see qinfo)
@@ -228,6 +231,7 @@ public:
 	}
 
 	vector<vector<OldLit>> read_qdimacs();
+	bool read_qcir();
 
 	/* Warning: the following functions all assume that the underlying qrp ifstream is in a valid
 	 * state at the right position in order to extract the right information */
@@ -325,6 +329,8 @@ public:
 
 };
 
+// whether the file is QCIR: its first nonblank line is a comment or header (#)
+bool is_qcir_file(const string& filename);
 
 
 
