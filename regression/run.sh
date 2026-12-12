@@ -47,11 +47,7 @@ while read -r name value expect rest; do
 	formula="$dir/$name"
 	trace="$dir/$name.qrp"
 
-	# QCIR traces are translated without the formula file, as Stefan does
-	formula_arg="$formula"
-	[[ "$name" == *.qcir ]] && formula_arg=""
-
-	check_translation "$dir" "$trace" "$value" $formula_arg
+	check_translation "$dir" "$trace" "$value" "$formula"
 
 	if [[ "$expect" == reject ]]; then
 		if [[ $code != 0 && $ok == 0 ]]; then

@@ -143,7 +143,8 @@ check_header() {
 
 # check_translation DIR TRACE VALUE [FORMULA]
 #
-# Runs qrp2rup on TRACE (with FORMULA if given) and checks its outputs; logs
+# Runs qrp2rup on TRACE (with FORMULA if given and QDIMACS; a QCIR formula,
+# ending in .qcir, is used by the checks only) and checks its outputs; logs
 # go to DIR. VALUE is the truth value of the formula (true or false). Sets:
 #   code        exit code of qrp2rup
 #   ok          1 if qrp2rup printed OK, else 0
@@ -161,13 +162,16 @@ check_header() {
 #   grat    gratchk verifies the GRAT hints <trace>.grat for the RUP proof
 #           (against the same repaired combined CNF)
 #   cert    the strategy CNF <trace>.cert on its own is satisfiable (sanity check
-#           against a vacuous, inconsistent strategy)
-#   dqrat   for false formulas given as a formula file only, and only if
+#           against a vacuous, inconsistent strategy); for a QCIR formula, the
+#           strategy CNF conjoined with the Tseitin encoding of the formula's
+#           gates is satisfiable (the strategy must not contradict the gate
+#           definitions, B22)
+#   dqrat   for false formulas given as a QDIMACS formula file only, and only if
 #           dqrat-check is found: dqrat-check verifies <trace>.qrat (against
 #           a copy of the formula with its free variables bound, if it has any)
 #   noqrat  for true formulas: qrp2rup writes no QRAT proof <trace>.qrat (it
 #           would refute the negated formula, which no checker is given)
-#   aig     for formulas given as a formula file only (qrp2rup then runs with
+#   aig     for formulas given as a QDIMACS formula file only (qrp2rup then runs with
 #           -a), and only if aigtoaig is found: aigtoaig reads the AIGER
 #           strategy <trace>.aag; aagcheck.py checks its interface, definitions
 #           and dependencies, and cadical finds the AIG conjoined with the
@@ -175,10 +179,15 @@ check_header() {
 #           unsatisfiable: the strategy wins
 check_translation() {
 	local dir="$1" trace="$2" value="$3" formula="$4"
+	local qcir="" qdimacs="$formula"
+	if [[ "$formula" == *.qcir ]]; then
+		qcir="$formula"
+		qdimacs=""
+	fi
 
 	local aig_opt=""
-	[[ $HAVE_AIG == 1 && -n "$formula" ]] && aig_opt="-a"
-	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $formula > "$dir/qrp2rup.log" 2>&1
+	[[ $HAVE_AIG == 1 && -n "$qdimacs" ]] && aig_opt="-a"
+	timeout "$TIMEOUT" "$QRP2RUP" -v $aig_opt "$trace" $qdimacs > "$dir/qrp2rup.log" 2>&1
 	code=$?
 	grep -q '^OK$' "$dir/qrp2rup.log" && ok=1 || ok=0
 
@@ -220,19 +229,25 @@ check_translation() {
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_GRAT
 	fi
 
-	timeout "$TIMEOUT" "$CADICAL" -q "$trace.cert" > "$dir/cadical-cert.log" 2>&1
+	local cert_cnf="$trace.cert" cert_what="strategy CNF"
+	if [[ -n "$qcir" ]]; then
+		cert_cnf="$dir/cert-tseitin.cnf"
+		cert_what="strategy CNF conjoined with the gate definitions of the QCIR file"
+		"$PYTHON" "$REGRESSION_DIR/qcir2cnf.py" "$qcir" "$cert_cnf" "$trace.cert" > "$dir/qcir2cnf.log" 2>&1
+	fi
+	timeout "$TIMEOUT" "$CADICAL" -q "$cert_cnf" > "$dir/cadical-cert.log" 2>&1
 	local cert_code=$?
 	if [[ $cert_code == 124 ]]; then
 		problems+=("cert: cadical timed out after $TIMEOUT s")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
 	elif [[ $cert_code != 10 ]]; then
-		problems+=("cert: strategy CNF is not satisfiable (see cadical-cert.log)")
+		problems+=("cert: $cert_what is not satisfiable (see cadical-cert.log)")
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_CERT
 	fi
 
-	if [[ $HAVE_DQRAT == 1 && -n "$formula" && "$value" == false ]]; then
-		local dqrat_formula="$formula"
-		bind_free "$formula" "$dir/dqrat-formula.qdimacs" && dqrat_formula="$dir/dqrat-formula.qdimacs"
+	if [[ $HAVE_DQRAT == 1 && -n "$qdimacs" && "$value" == false ]]; then
+		local dqrat_formula="$qdimacs"
+		bind_free "$qdimacs" "$dir/dqrat-formula.qdimacs" && dqrat_formula="$dir/dqrat-formula.qdimacs"
 		timeout "$TIMEOUT" "$DQRATCHECK" "$dqrat_formula" "$trace.qrat" > "$dir/dqrat-check.log" 2>&1
 		if [[ $? == 124 ]]; then
 			problems+=("dqrat: dqrat-check timed out after $TIMEOUT s")
@@ -249,7 +264,7 @@ check_translation() {
 	fi
 
 	if [[ -n "$aig_opt" ]]; then
-		check_aig "$dir" "$trace" "$value" "$formula"
+		check_aig "$dir" "$trace" "$value" "$qdimacs"
 	fi
 }
 

@@ -43,6 +43,8 @@ test_5_5_L.pg-7.qcir       false  pass
 5-5-6-10-3-7-EdAd.qcir     false  pass
 # minimized from a qcir-fuzz.jar formula, trace by the fixed Qute
 glued-prefix-min.qcir      false  pass
+# minimized from a qcir-fuzz.jar formula (true), trace by the fuzzer's Qute
+qcir-gate-collision.qcir   true   pass    # B22: gates 144-146 occur only outside the core; fresh variables reused their numbers
 
 # Invalid traces (made by hand, or from buggy solvers); qrp2rup must reject them
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1

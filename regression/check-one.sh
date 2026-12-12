@@ -7,7 +7,7 @@
 # Usage: regression/check-one.sh FORMULA [OUTDIR]
 #
 # FORMULA is QDIMACS, or QCIR if it ends in .qcir (Qute only; qrp2rup then
-# runs without the formula file). If OUTDIR is given, the trace, all qrp2rup
+# runs without the formula file, which only the checks use). If OUTDIR is given, the trace, all qrp2rup
 # outputs and the logs are written there and kept; otherwise a temporary
 # directory is used and removed.
 #
@@ -86,10 +86,7 @@ case $solver_code in
 		exit 0 ;;
 esac
 
-formula_arg="$formula"
-[[ "$name" == *.qcir ]] && formula_arg=""
-
-check_translation "$dir" "$trace" "$value" $formula_arg
+check_translation "$dir" "$trace" "$value" "$formula"
 
 if [[ $first_fail == 0 ]]; then
 	echo "$value OK"

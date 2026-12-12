@@ -1,4 +1,5 @@
 #include "proof_translator.hh"
+#include <cstdlib>
 #include <iomanip>
 #include <sstream>
 #include <stack>
@@ -103,6 +104,26 @@ bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_beg
 	return true;
 }
 
+/* Reads the literals of a trace line from p up to and including the
+ * terminating 0, the first literal (first, nonzero) having been read already,
+ * and raises max_var over them: fresh variables must not collide with
+ * variables that occur only in constraints outside the core (B22), such as
+ * QCIR gate variables. Returns the position after the 0, or NULL if the line
+ * has no terminating 0. */
+static char* read_literals(long int first, char* p, NewVar& max_var) {
+	long int lit = first;
+	while (lit != 0) {
+		if (std::labs(lit) > max_var)
+			max_var = std::labs(lit);
+		char* end;
+		lit = strtol(p, &end, 10);
+		if (end == p)
+			return NULL;
+		p = end;
+	}
+	return p;
+}
+
 vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qrp,
 		unordered_map<QRP_ClauseID, vector<QRP_ClauseID>>& parents_of) {
 
@@ -126,14 +147,13 @@ vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qr
 			empty_constraint_ids.push_back(id);
 			empty_constraint_type = constraint_type;
 		} else {
-			tmp_line = strstr(tmp_line, " 0 ");
+			tmp_line = read_literals(first_literal_in_constraint, tmp_line, max_var);
 			if (tmp_line == NULL) {
 				std::cout << "Qute-proof syntax error: expected a 0 token (offending line shown below)" << std::endl;
 				std::cout << line << std::endl;
 				empty_constraint_ids.clear();
 				return empty_constraint_ids;
 			}
-			tmp_line += 3;
 		}
 
 		QRP_ClauseID parent = 0;
@@ -168,13 +188,12 @@ QRP_ClauseID ProofTranslator::parse_DAG_structure_QRP(std::ifstream& qrp,
 			// empty clause
 			empty_constraint_id = id;
 		} else {
-			tmp_line = strstr(tmp_line, " 0 ");
+			tmp_line = read_literals(first_literal_in_constraint, tmp_line, max_var);
 			if (tmp_line == NULL) {
 				std::cout << "QRP syntax error: expected a 0 token (offending line shown below)" << std::endl;
 				std::cout << line << std::endl;
 				return 0;
 			}
-			tmp_line += 3;
 		}
 
 		QRP_ClauseID parent = 0;
