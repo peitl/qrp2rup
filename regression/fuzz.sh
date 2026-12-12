@@ -21,6 +21,9 @@
 #                they have two blocks (forall, exists) and are almost always true
 #   QCIR=2       generate QDIMACS with qbfuzz.py and convert it to QCIR with
 #                qdimacs2qcir.py (both truth values, many blocks; needs SOLVER=qute)
+#   FREE=1       give the QDIMACS formulas free variables: free.py drops about a
+#                third of the prefix variables from the prefix (QDIMACS only; needs
+#                SOLVER=depqbf or depqbf-ld, since Qute refuses free variables)
 #   QCIRFUZZ     (default: ../qute-internal/test/qcir-fuzz.jar next to the repository)
 #   QCIRFUZZ_OPTS  arguments of qcir-fuzz.jar (default: "4 8", the smallest allowed)
 #   QBFUZZ       (default: qbfuzz.py in the repository root)
@@ -65,6 +68,16 @@ if [[ "$QCIR" == 1 || "$QCIR" == 2 ]]; then
 	ext=qcir
 	MINIMIZER="$HERE/qcirdd.py"
 fi
+if [[ "$FREE" == 1 ]]; then
+	if [[ -n "$QCIR" && "$QCIR" != 0 ]]; then
+		echo "ERROR: FREE=1 needs QDIMACS (not QCIR)" >&2
+		exit $FAIL_TOOL
+	fi
+	if [[ "$SOLVER" == qute ]]; then
+		echo "ERROR: FREE=1 needs SOLVER=depqbf or depqbf-ld (Qute refuses free variables)" >&2
+		exit $FAIL_TOOL
+	fi
+fi
 if [[ "$QCIR" != 1 ]]; then
 	if [[ ! -r "$QBFUZZ" ]]; then
 		echo "ERROR: cannot find qbfuzz.py at $QBFUZZ (set QBFUZZ)" >&2
@@ -83,7 +96,7 @@ fi
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-echo "solver: $SOLVER, first seed: $SEED"
+echo "solver: $SOLVER, first seed: $SEED$( [[ "$FREE" == 1 ]] && echo ", free variables")"
 
 num_true=0
 num_false=0
@@ -109,6 +122,10 @@ while [[ $N == 0 || $i -lt $N ]]; do
 			generator="$generator, converted by qdimacs2qcir.py"
 			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$WORK/formula.qdimacs" > /dev/null
 			python3 "$HERE/qdimacs2qcir.py" "$WORK/formula.qdimacs" "$formula"
+		elif [[ "$FREE" == 1 ]]; then
+			generator="$generator, free variables by free.py $seed"
+			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$WORK/bound.qdimacs" > /dev/null
+			python3 "$HERE/free.py" "$WORK/bound.qdimacs" "$formula" $seed
 		else
 			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$formula" > /dev/null
 		fi
