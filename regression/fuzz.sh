@@ -29,6 +29,8 @@
 #   QBFUZZ       (default: qbfuzz.py in the repository root)
 #   QBFUZZ_OPTS  qbfuzz options (default: alternate between the parameter sets
 #                of the old test_correctness and test_correctness_ld scripts)
+#   QBFUZZ_TIMEOUT  seconds per qbfuzz run (default: 10); a seed that exceeds
+#                it is skipped (qbfuzz.py loops forever on some seeds)
 #   QBFDD        (default: qbfdd.py in the repository root)
 #   MINIMIZE=0   do not minimize failures
 #   DD_TIMEOUT   timeout per qbfdd test run in seconds (default: 60)
@@ -103,6 +105,16 @@ num_false=0
 num_unknown=0
 num_timeout=0
 num_fail=0
+num_skipped=0
+# qbfuzz.py can loop forever on some seeds (it redraws clauses that reduce to
+# units); give it QBFUZZ_TIMEOUT seconds and skip the seed otherwise
+run_qbfuzz() {
+	timeout "${QBFUZZ_TIMEOUT:-10}" python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$1" > /dev/null
+}
+skip_seed() {
+	echo "qbfuzz.py timed out for seed $seed: skipped" >&2
+	num_skipped=$((num_skipped + 1))
+}
 i=0
 while [[ $N == 0 || $i -lt $N ]]; do
 	seed=$((SEED + i))
@@ -120,14 +132,14 @@ while [[ $N == 0 || $i -lt $N ]]; do
 		generator="qbfuzz.py $opts --seed=$seed"
 		if [[ "$QCIR" == 2 ]]; then
 			generator="$generator, converted by qdimacs2qcir.py"
-			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$WORK/formula.qdimacs" > /dev/null
+			run_qbfuzz "$WORK/formula.qdimacs" || { skip_seed; continue; }
 			python3 "$HERE/qdimacs2qcir.py" "$WORK/formula.qdimacs" "$formula"
 		elif [[ "$FREE" == 1 ]]; then
 			generator="$generator, free variables by free.py $seed"
-			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$WORK/bound.qdimacs" > /dev/null
+			run_qbfuzz "$WORK/bound.qdimacs" || { skip_seed; continue; }
 			python3 "$HERE/free.py" "$WORK/bound.qdimacs" "$formula" $seed
 		else
-			python3 -W ignore "$QBFUZZ" $opts --seed=$seed -o "$formula" > /dev/null
+			run_qbfuzz "$formula" || { skip_seed; continue; }
 		fi
 	fi
 	rm -rf "$WORK/out"
@@ -174,7 +186,7 @@ while [[ $N == 0 || $i -lt $N ]]; do
 		fi
 		[[ -n "$KEEP_GOING" ]] || break
 	fi
-	echo -ne "\rformulas: $i (true $num_true, false $num_false, no answer $num_unknown, checks timed out $num_timeout), failures: $num_fail"
+	echo -ne "\rformulas: $i (true $num_true, false $num_false, no answer $num_unknown, checks timed out $num_timeout, seeds skipped $num_skipped), failures: $num_fail"
 done
 echo
 [[ $num_fail == 0 ]]
