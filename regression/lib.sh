@@ -72,19 +72,21 @@ detect_aig() {
 }
 
 # repair_header CNF OUT: writes CNF with all problem lines replaced by one
-# correct problem line, so that the rup check does not depend on the header check
+# correct problem line, so that the rup check does not depend on the header
+# check. Reads CNF twice (count, then copy), so that memory does not grow with
+# its size (the sweep's CNFs reach several GB). Returns nonzero if awk fails.
 repair_header() {
 	awk '
-		/^c/ || /^p/ { next }
-		NF > 0 {
+		NR == FNR {
+			if (/^c/ || /^p/ || NF == 0) next
 			nclauses++
-			lines[nclauses] = $0
 			for (i = 1; i <= NF; i++) { v = ($i < 0 ? -$i : $i); if (v > maxvar) maxvar = v }
+			next
 		}
-		END {
-			print "p cnf " maxvar + 0 " " nclauses + 0
-			for (i = 1; i <= nclauses; i++) print lines[i]
-		}' "$1" > "$2"
+		!header { print "p cnf " maxvar + 0 " " nclauses + 0; header = 1 }
+		/^c/ || /^p/ || NF == 0 { next }
+		{ print }
+		END { if (!header) print "p cnf " maxvar + 0 " " nclauses + 0 }' "$1" "$1" > "$2"
 }
 
 # bind_free QDIMACS OUT: returns 1 and writes nothing if every variable of the
