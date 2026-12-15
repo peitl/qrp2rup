@@ -1,0 +1,7 @@
+c exists y forall x (x <-> y)  FALSE
+cccccccccccccccccccc
+p cnf 2 2
+e 2 0
+a 1 0
+-1 2 0
+1 -2 0
