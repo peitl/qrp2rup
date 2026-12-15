@@ -19,7 +19,8 @@ def main():
         tokens = []
         for line in f:
             parts = line.split()
-            if not parts or parts[0] == "c":
+            # a comment line starts with c, possibly more c's
+            if not parts or parts[0].startswith("c"):
                 continue
             if parts[0] == "p":
                 num_vars = int(parts[2])

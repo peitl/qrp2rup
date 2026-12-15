@@ -58,7 +58,7 @@ def main():
         with open(path) as f:
             for line in f:
                 tokens = line.split()
-                if tokens and tokens[0] not in ('c', 'p'):
+                if tokens and not tokens[0].startswith('c') and tokens[0] != 'p':
                     clauses.append([int(x) for x in tokens if x != '0'])
     num_vars = max([abs(l) for c in clauses for l in c] + [0])
     with open(sys.argv[2], 'w') as f:

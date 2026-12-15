@@ -36,7 +36,8 @@ def parse_qdimacs(path):
     with open(path) as f:
         for line in f:
             tokens = line.split()
-            if not tokens or tokens[0] in ('c', 'p'):
+            # a comment line starts with c, possibly more c's (QBFLIB lut4_3_fAND)
+            if not tokens or tokens[0].startswith('c') or tokens[0] == 'p':
                 continue
             if tokens[0] in ('a', 'e'):
                 if tokens[0] != last:

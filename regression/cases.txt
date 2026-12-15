@@ -20,6 +20,7 @@ t4.qdimacs                 true   pass
 t5.qdimacs                 true   pass
 f1.qdimacs                 false  pass
 f1-trailing.qdimacs        false  pass    # f1 with two unused lines after the empty clause, large IDs (B12)
+comment-run-t1.qdimacs     true   pass    # t1 with a comment line of c's only (as in QBFLIB Ling/FPGA_PLB_FIT_FAST/lut4_3_fAND); aagcheck.py took it for a clause
 
 # QRP format, traces by DepQBF 6.03 with the options of the old depqbf-cert
 # (Q-resolution) and depqbf-cert-ld (long-distance) scripts
