@@ -50,6 +50,24 @@ code=$?
 check "repair_header: 1M clauses in 100 MB" $ok
 [[ $ok == 1 ]] || cat "$WORK/big.err"
 
+# check_translation reports a failed repair_header as such (FAIL_TOOL) and
+# skips the rup and grat checks, instead of letting drat-trim and gratchk fail
+# on the broken file. The failure is forced by a file size limit below the
+# size of f1's repaired CNF (the way a big CNF fails under ulimit -f).
+mkdir "$WORK/f1"
+cp "$HERE/cases/f1.qdimacs" "$HERE/cases/f1.qdimacs.qrp" "$WORK/f1/"
+(
+	# the real repair_header, run under a file size limit of 0
+	eval "$(declare -f repair_header | sed '1s/repair_header/repair_header_real/')"
+	repair_header() { ( ulimit -f 0; repair_header_real "$@" ); }
+	check_translation "$WORK/f1" "$WORK/f1/f1.qdimacs.qrp" false "$WORK/f1/f1.qdimacs" > /dev/null 2>&1
+	printf '%s\n' "$first_fail" "${problems[@]}" > "$WORK/f1/result"
+)
+{ read -r ff; mapfile -t probs; } < "$WORK/f1/result"
+[[ $ff == $FAIL_TOOL && "${probs[0]}" == "header: repair_header failed"* && ! -e "$WORK/f1/drat-trim.log" && ! -e "$WORK/f1/gratchk.log" ]] && ok=1 || ok=0
+check "check_translation: failed repair_header reported, rup and grat skipped" $ok
+[[ $ok == 1 ]] || { echo "  first_fail=$ff"; printf '  %s\n' "${probs[@]}"; }
+
 echo
 [[ $num_fail == 0 ]] && echo "all passed" || echo "$num_fail failed"
 [[ $num_fail == 0 ]]

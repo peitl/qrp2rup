@@ -32,7 +32,7 @@ FAIL_DQRAT=5    # dqrat-check does not verify the DQRAT proof, or a true formula
 FAIL_TIMEOUT=6  # a tool ran out of time (TIMEOUT); says nothing about qrp2rup
 FAIL_GRAT=7     # gratchk does not verify the GRAT hints
 FAIL_AIG=8      # the AIGER strategy is malformed or does not win
-FAIL_TOOL=125   # a tool is missing (not a qrp2rup failure)
+FAIL_TOOL=125   # a tool is missing or failed, e.g. repair_header (not a qrp2rup failure)
 
 # require_tools TOOL...: exits with FAIL_TOOL if a tool cannot be found
 require_tools() {
@@ -162,6 +162,9 @@ check_header() {
 #           strategy wins
 #   grat    gratchk verifies the GRAT hints <trace>.grat for the RUP proof
 #           (against the same repaired combined CNF)
+#           If the header repair itself fails, rup and grat are skipped and
+#           the failure is reported as "header: repair_header failed", with
+#           FAIL_TOOL
 #   cert    the strategy CNF <trace>.cert on its own is satisfiable (sanity check
 #           against a vacuous, inconsistent strategy); for a QCIR formula, the
 #           strategy CNF conjoined with the Tseitin encoding of the formula's
@@ -210,24 +213,35 @@ check_translation() {
 		[[ $first_fail == 0 ]] && first_fail=$FAIL_HEADER
 	fi
 
-	repair_header "$trace.cnf" "$trace.fixed.cnf"
-	timeout "$TIMEOUT" "$DRATTRIM" "$trace.fixed.cnf" "$trace.rup" > "$dir/drat-trim.log" 2>&1
-	if [[ $? == 124 ]]; then
-		problems+=("rup: drat-trim timed out after $TIMEOUT s")
-		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
-	# drat-trim ends its verdict lines with a carriage return
-	elif ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
-		problems+=("rup: drat-trim did not verify (see drat-trim.log)")
-		[[ $first_fail == 0 ]] && first_fail=$FAIL_RUP
+	# The rup and grat checks read the repaired CNF. If the repair fails (awk
+	# out of memory, or the file size limit), they would only report the broken
+	# file, so they are skipped and the repair is reported instead.
+	local repaired=1
+	if ! repair_header "$trace.cnf" "$trace.fixed.cnf" 2> "$dir/repair-header.log"; then
+		repaired=0
+		problems+=("header: repair_header failed, rup and grat not checked (see repair-header.log)")
+		[[ $first_fail == 0 ]] && first_fail=$FAIL_TOOL
 	fi
 
-	timeout "$TIMEOUT" "$GRATCHK" unsat "$trace.fixed.cnf" "$trace.rup" "$trace.grat" > "$dir/gratchk.log" 2>&1
-	if [[ $? == 124 ]]; then
-		problems+=("grat: gratchk timed out after $TIMEOUT s")
-		[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
-	elif ! grep -q '^s VERIFIED' "$dir/gratchk.log"; then
-		problems+=("grat: gratchk did not verify (see gratchk.log)")
-		[[ $first_fail == 0 ]] && first_fail=$FAIL_GRAT
+	if [[ $repaired == 1 ]]; then
+		timeout "$TIMEOUT" "$DRATTRIM" "$trace.fixed.cnf" "$trace.rup" > "$dir/drat-trim.log" 2>&1
+		if [[ $? == 124 ]]; then
+			problems+=("rup: drat-trim timed out after $TIMEOUT s")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+		# drat-trim ends its verdict lines with a carriage return
+		elif ! tr '\r' '\n' < "$dir/drat-trim.log" | grep -q '^s VERIFIED'; then
+			problems+=("rup: drat-trim did not verify (see drat-trim.log)")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_RUP
+		fi
+
+		timeout "$TIMEOUT" "$GRATCHK" unsat "$trace.fixed.cnf" "$trace.rup" "$trace.grat" > "$dir/gratchk.log" 2>&1
+		if [[ $? == 124 ]]; then
+			problems+=("grat: gratchk timed out after $TIMEOUT s")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_TIMEOUT
+		elif ! grep -q '^s VERIFIED' "$dir/gratchk.log"; then
+			problems+=("grat: gratchk did not verify (see gratchk.log)")
+			[[ $first_fail == 0 ]] && first_fail=$FAIL_GRAT
+		fi
 	fi
 
 	local cert_cnf="$trace.cert" cert_what="strategy CNF"
