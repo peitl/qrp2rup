@@ -320,20 +320,18 @@ bool is_qcir_file(const string& filename) {
 	return false;
 }
 
-/* Reads the QCIR formula file, for now only (1) to raise max_var over all its
- * variables (prefix, output, gate names and gate inputs), so that fresh
- * variables do not collide with gate variables that the trace does not
- * mention (B22), and (2) to check that the trace's prefix declares exactly
- * the file's prefix variables, with the same quantifiers (free variables are
- * existential), so that no gate variable is declared and the AIGER interface
- * is the file's. The gates are not checked against the trace. Returns false
- * (with a message) if a variable name is not an integer (named variables are
- * not supported yet) or the prefixes do not match. */
+/* Reads the variables of the QCIR formula file: raises max_var over all of
+ * them (prefix, output, gate names and gate inputs), so that fresh variables
+ * do not collide with gate variables that the trace does not mention (B22),
+ * and records the quantifiers of the prefix in qcir_quantifier, for
+ * check_qcir_prefix. The gates are not checked against the trace. Called
+ * before the trace is read, so that a file with named variables is refused
+ * with this message, not with a syntax error about the trace, which then
+ * contains the names (B25). Returns false (with a message) if a variable
+ * name is not an integer (named variables are not supported). */
 bool ProofTranslator::read_qcir() {
 	ifstream in(qdimacs);
 	string line;
-	// quantifier of each prefix variable of the file: 'e' or 'a', 0 if none
-	vector<char> qcir_quantifier;
 	while (std::getline(in, line)) {
 		size_t i = line.find_first_not_of(" \t\r");
 		if (i == string::npos || line[i] == '#')
@@ -360,7 +358,7 @@ bool ProofTranslator::read_qcir() {
 			char* end;
 			long int lit = strtol(token.c_str(), &end, 10);
 			if (end == token.c_str() || *end != '\0') {
-				std::cout << "qrp2rup ERROR: QCIR variable names must be integers (named variables are not supported yet): '"
+				std::cout << "qrp2rup ERROR: QCIR variable names must be integers (named variables are not supported): '"
 					<< token << "' in the line" << std::endl;
 				std::cout << line << std::endl;
 				return false;
@@ -374,6 +372,14 @@ bool ProofTranslator::read_qcir() {
 			}
 		}
 	}
+	return true;
+}
+
+/* Checks that the trace's prefix declares exactly the prefix variables of the
+ * QCIR file (read by read_qcir), with the same quantifiers (free variables are
+ * existential), so that no gate variable is declared and the AIGER interface
+ * is the file's. Returns false (with a message) if not. */
+bool ProofTranslator::check_qcir_prefix() {
 	size_t n = std::max(qcir_quantifier.size(), var_data.size());
 	for (size_t v = 1; v < n; ++v) {
 		char in_file = v < qcir_quantifier.size() ? qcir_quantifier[v] : 0;

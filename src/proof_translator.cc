@@ -37,15 +37,24 @@ bool ProofTranslator::translate() {
 	// seems to be unnecessary
 	// size_t qbf_num_vars = parse_num_vars(problem_line);
 
-	// read the prefix and store quantifier types and depths of variables into var_data
-	std::streampos matrix_begin;
-	if (!read_prefix(qrp, matrix_begin)) {
-		return false;
-	}
 	formula_is_qcir = !qdimacs.empty() && is_qcir_file(qdimacs);
 	if (formula_is_qcir && proof_is_qrp) {
 		std::cout << "qrp2rup ERROR: a trace in QRP format (DepQBF) cannot come from a QCIR formula" << std::endl;
 		circuits.close_circuit();
+		return false;
+	}
+	// of a QCIR file only the variables are read, before the trace (B25)
+	if (formula_is_qcir) {
+		have_formula = false;
+		if (!read_qcir()) {
+			circuits.close_circuit();
+			return false;
+		}
+	}
+
+	// read the prefix and store quantifier types and depths of variables into var_data
+	std::streampos matrix_begin;
+	if (!read_prefix(qrp, matrix_begin)) {
 		return false;
 	}
 	// a QRP trace (DepQBF) or a QDIMACS formula file means QDIMACS input,
@@ -135,10 +144,9 @@ bool ProofTranslator::translate() {
 	spare_QRP_IDs[1] = max_id + 2;
 
 	// load the formula from the QDIMACS file, it's necessary in every case;
-	// of a QCIR file only the variables are read
+	// of a QCIR file only the variables are read (read_qcir, above)
 	if (formula_is_qcir) {
-		have_formula = false;
-		if (!read_qcir()) {
+		if (!check_qcir_prefix()) {
 			circuits.close_circuit();
 			return false;
 		}

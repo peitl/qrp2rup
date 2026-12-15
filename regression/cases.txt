@@ -5,6 +5,8 @@
 #   expectation:  pass  -- qrp2rup must translate the trace and every check must succeed
 #                 xfail -- known failure; qrp2rup must at least fail loudly (nonzero exit)
 #                 reject -- the trace is invalid on purpose; qrp2rup must exit nonzero
+#                 reject=PATTERN -- as reject, and qrp2rup's output must match the
+#                    extended regular expression PATTERN (no spaces; use . for one)
 #
 # The trace of <formula> is cases/<formula>.qrp. Unless noted otherwise, traces
 # were produced by qute cb09ab8 (= qute-internal 0451bf7) with default options
@@ -53,3 +55,4 @@ bad-reduce-nontrailing.qdimacs  true   reject   # step 8 reduces existential 1 w
 bad-nonhitting.qdimacs          true   reject   # initial term 3 = {-1} does not hit clause (1 -2)
 bad-no-empty-depqbf.qdimacs     false  reject   # f1-depqbf without its empty clause (QRP format)
 bad-glued-prefix.qcir           false  reject   # glued-prefix-min with the trace of unfixed Qute: constraint 1 glued onto the prefix line
+qcir-named.qcir                 true   reject=named.variables.are.not.supported  # B25: qcir-gate-collision with named variables (v7, v143), trace by Qute 40dce76; names are not supported, and the message must say so

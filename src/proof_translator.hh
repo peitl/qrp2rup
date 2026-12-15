@@ -52,6 +52,9 @@ public:
 	// whether the formula file is QCIR: then only its variables are read (see
 	// read_qcir), and have_formula is false
 	bool formula_is_qcir = false;
+	// of a QCIR formula file: the quantifier of each prefix variable, 'e' or
+	// 'a', 0 if none (set by read_qcir, checked by check_qcir_prefix)
+	vector<char> qcir_quantifier;
 	
 	// quantifier data of the variables in the prefix, indexed by variable;
 	// entries of variables not in the prefix are not declared (see qinfo)
@@ -232,6 +235,7 @@ public:
 
 	vector<vector<OldLit>> read_qdimacs();
 	bool read_qcir();
+	bool check_qcir_prefix();
 
 	/* Warning: the following functions all assume that the underlying qrp ifstream is in a valid
 	 * state at the right position in order to extract the right information */

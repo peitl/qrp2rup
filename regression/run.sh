@@ -7,7 +7,8 @@
 # check_translation in lib.sh.
 #
 # For an xfail case (known bug) or a reject case (invalid trace), qrp2rup is
-# expected to fail with a nonzero exit code and no OK line.
+# expected to fail with a nonzero exit code and no OK line; a reject=PATTERN
+# case must also print a message matching PATTERN.
 # An xfail case that passes is reported as XPASS and counts as a failure, so
 # that cases.txt gets updated.
 #
@@ -49,8 +50,13 @@ while read -r name value expect rest; do
 
 	check_translation "$dir" "$trace" "$value" "$formula"
 
-	if [[ "$expect" == reject ]]; then
-		if [[ $code != 0 && $ok == 0 ]]; then
+	if [[ "$expect" == reject || "$expect" == reject=* ]]; then
+		pattern=""
+		[[ "$expect" == reject=* ]] && pattern="${expect#reject=}"
+		if [[ $code != 0 && $ok == 0 && -n "$pattern" ]] && ! grep -q -E "$pattern" "$dir/qrp2rup.log"; then
+			echo "FAIL   $name  (rejected, but without a message matching $pattern; see qrp2rup.log)"
+			((num_fail++))
+		elif [[ $code != 0 && $ok == 0 ]]; then
 			echo "PASS   $name  (rejected)"
 			((num_pass++))
 		else

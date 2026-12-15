@@ -1,0 +1,9 @@
+#QCIR-G14
+exists(v7, v8, v9)
+output(v13)
+v143 = or(-v8)
+v145 = or(-v9)
+v146 = or(-v7)
+v144 = and(v145, v146)
+v140 = or(v143, v144)
+v13 = and(-v9, -v7, v140)
