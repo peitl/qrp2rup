@@ -141,8 +141,12 @@ def check(formula, aag, value):
     if errors:
         return errors, None
 
-    # input support of every node (bit sets), by iterative depth-first search
-    support = {v: 1 << v for v in input_vars}
+    # deepest input every node depends on, as (depth, input) or None for a
+    # node that reads no input, by iterative depth-first search. That is all
+    # the dependency check needs; a bit set of inputs per node took memory
+    # quadratic in the variable numbers (MemoryError at 15 GB in the QBFLIB
+    # run, fpu-01Xh-error02-nonuniform-depth-26).
+    support = {v: (depth[v], v) for v in input_vars}
     ON_STACK = object()
     for root in gate:
         if root in support:
@@ -151,10 +155,10 @@ def check(formula, aag, value):
         while stack:
             v, expanded = stack.pop()
             if expanded:
-                s = 0
+                s = None
                 for x in gate[v]:
-                    if x >= 2:
-                        s |= support[x // 2]
+                    if x >= 2 and support[x // 2] is not None:
+                        s = support[x // 2] if s is None else max(s, support[x // 2])
                 support[v] = s
                 continue
             if v in support:
@@ -172,11 +176,10 @@ def check(formula, aag, value):
                         stack.append((w, False))
     for x in outputs:
         v = x // 2
-        s = support[v] if v in gate else 0
-        right = [u for u in input_vars if s >> u & 1 and depth[u] >= depth[v]]
-        if right:
-            errors.append('output %d depends on inputs at its level or deeper: %s'
-                          % (v, ' '.join(map(str, sorted(right)[:5]))))
+        s = support[v] if v in gate else None
+        if s is not None and s[0] >= depth[v]:
+            errors.append('output %d depends on an input at its level or deeper: %d'
+                          % (v, s[1]))
 
     # the CNF: constant literals via a variable forced true
     true_var = M + 1
