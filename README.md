@@ -49,7 +49,7 @@ This needs the formula file, QDIMACS or QCIR.
 - The strategy is for the winning player: for a false formula, the outputs are the universal variables and the inputs the existential ones; for a true formula, the other way round. Variables that occur in the matrix but not in the prefix (free variables) count as outermost existentials, and so do the `free(...)` variables of a QCIR formula.
 - For QCIR, the inputs and outputs are the prefix variables only: the strategy never depends on gate variables, because Qute places them after all prefix variables (`qrp2rup` fails if one occurs in the strategy, and also if the prefix of the trace differs from the QCIR file's).
 - Inputs and outputs keep their numbers from the formula: variable `v` is AIGER literal `2v`, and the symbol table names each input and output by its variable number. They are listed by quantifier level, then by number. Each output depends only on inputs quantified to its left.
-- The circuit has no latches and is not simplified (gates are translated one by one, values the proof leaves open become constant false); run an AIG tool such as [ABC](https://github.com/berkeley-abc/abc) to simplify it.
+- The circuit has no latches and is not simplified beyond leaving out the gates that no output reads (the rest are translated one by one, values the proof leaves open become constant false); run an AIG tool such as [ABC](https://github.com/berkeley-abc/abc) to simplify it.
 - The other outputs are the same with and without `-a`.
 
 `regression/aagcheck.py` checks such a file against the formula (QDIMACS or QCIR) and writes a CNF that is unsatisfiable if and only if the strategy wins.

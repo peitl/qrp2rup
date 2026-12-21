@@ -210,39 +210,106 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 		return;
 	}
 
-	// variables that are read or are outputs, but never defined: constant false
+	// read the ANDs back
+	vector<int32_t> records;
+	{
+		std::ifstream in(tmp_filename, std::ios::binary);
+		records.resize(3 * num_records);
+		in.read(reinterpret_cast<char*>(records.data()), records.size() * sizeof(int32_t));
+		if ((uint64_t) in.gcount() != records.size() * sizeof(int32_t)) {
+			fail("could not read back " + tmp_filename);
+			close_circuit();
+			return;
+		}
+	}
+
+	// the record defining each variable and each intermediate node (index + 1,
+	// 0 if none)
+	vector<uint64_t> var_record((size_t) max_var + 1, 0), node_record((size_t) num_nodes + 1, 0);
+	for (uint64_t r = 0; r < num_records; ++r) {
+		int32_t lhs = records[3 * r];
+		if (lhs >= 0 && (lhs >> 1) <= max_var)
+			var_record[lhs >> 1] = r + 1;
+		else if (lhs < 0)
+			node_record[(-lhs) >> 1] = r + 1;
+		else
+			fail("variable " + std::to_string(lhs >> 1) + " is larger than the largest variable");
+	}
+	if (!error.empty()) {
+		close_circuit();
+		return;
+	}
+
+	/* Keep only the ANDs in the cone of the outputs: the translator also
+	 * writes gates that only its RUP proof needs (phases and effective
+	 * literals of merges that no reduction reads, the auxiliary g variables
+	 * of merged reductions). A variable in the cone that is not an input and
+	 * not defined is constant false (see the header). */
+	vector<bool> keep(num_records, false), var_seen((size_t) max_var + 1, false);
 	vector<int32_t> constants;
-	size_t n = std::max(used.size(), is_output.size());
-	for (size_t v = 1; v < n; ++v)
-		if ((member(used, v) || member(is_output, v)) && !member(defined, v) && !member(is_input, v))
-			constants.push_back(v);
+	vector<int32_t> stack;
+	auto visit = [&](int32_t x) {
+		uint64_t r;
+		if (x >= 0) {
+			int32_t v = x >> 1;
+			if (v > max_var) {
+				fail("variable " + std::to_string(v) + " is larger than the largest variable");
+				return;
+			}
+			if (v == 0 || var_seen[v])
+				return;
+			var_seen[v] = true;
+			r = var_record[v];
+			if (r == 0) {
+				if (!member(is_input, v))
+					constants.push_back(v);
+				return;
+			}
+		} else {
+			r = node_record[(-x) >> 1];
+			if (r == 0) {
+				fail("an intermediate node is read but not defined");
+				return;
+			}
+		}
+		if (!keep[r - 1]) {
+			keep[r - 1] = true;
+			stack.push_back(records[3 * (r - 1) + 1]);
+			stack.push_back(records[3 * (r - 1) + 2]);
+		}
+	};
+	for (int32_t v : outputs)
+		visit(2 * v);
+	while (!stack.empty()) {
+		int32_t x = stack.back();
+		stack.pop_back();
+		visit(x);
+	}
+	if (!error.empty()) {
+		close_circuit();
+		return;
+	}
+	std::sort(constants.begin(), constants.end());
+	uint64_t num_kept = std::count(keep.begin(), keep.end(), true);
 
 	std::ofstream out(filename);
 	out << "aag " << ((int64_t) max_var + num_nodes) << " " << inputs.size() << " 0 "
-		<< outputs.size() << " " << (num_records + constants.size()) << "\n";
+		<< outputs.size() << " " << (num_kept + constants.size()) << "\n";
 	for (int32_t v : inputs)
 		out << 2 * v << "\n";
 	for (int32_t v : outputs)
 		out << 2 * v << "\n";
 
-	// copy the ANDs, numbering intermediate node k as max_var + k
+	// the ANDs in the cone, in the order they were written, numbering
+	// intermediate node k as max_var + k
 	auto convert = [max_var](int32_t x) -> int64_t {
 		if (x >= 0) return x;
 		int64_t t = -(int64_t) x;
 		return 2 * ((int64_t) max_var + (t >> 1)) + (t & 1);
 	};
-	std::ifstream in(tmp_filename, std::ios::binary);
-	vector<int32_t> buffer(3 * 4096);
-	uint64_t copied = 0;
-	while (in) {
-		in.read(reinterpret_cast<char*>(buffer.data()), buffer.size() * sizeof(int32_t));
-		size_t got = in.gcount() / sizeof(int32_t);
-		for (size_t i = 0; i + 2 < got; i += 3) {
-			out << convert(buffer[i]) << " " << convert(buffer[i + 1]) << " " << convert(buffer[i + 2]) << "\n";
-			++copied;
-		}
-	}
-	in.close();
+	for (uint64_t r = 0; r < num_records; ++r)
+		if (keep[r])
+			out << convert(records[3 * r]) << " " << convert(records[3 * r + 1]) << " " << convert(records[3 * r + 2]) << "\n";
 	for (int32_t v : constants)
 		out << 2 * v << " 0 0\n";
 
@@ -255,8 +322,6 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 
 	finished = true;
 	std::remove(tmp_filename.c_str());
-	if (copied != num_records)
-		fail("could not read back " + tmp_filename);
-	else if (!out)
+	if (!out)
 		fail("cannot write " + filename);
 }

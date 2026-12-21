@@ -19,14 +19,18 @@ using std::string;
  * Every AND is appended to <file>.tmp as a record of three signed 32-bit
  * numbers: a number >= 0 is the AIGER literal of a qrp2rup variable (or the
  * constant 0/1), a negative number -(2k+s) is intermediate node k with sign s.
- * close_circuit(max_var) writes the file: intermediate node k becomes AIGER
- * variable max_var + k, and every variable that is used (or an output) but
- * never defined becomes the constant false: the last link of each strategy
- * chain, which the RUP proof leaves open, and variables never reduced.
+ * close_circuit(max_var) reads the ANDs back into memory (about 20 bytes per
+ * AND: the record and an index of the defining records) and writes those in
+ * the cone of the outputs: the translator also writes gates that only its
+ * RUP proof needs. Intermediate node k becomes AIGER variable
+ * max_var + k, and every variable in the cone that is not an input and never
+ * defined becomes the constant false: the last link of each strategy chain,
+ * which the RUP proof leaves open, and outputs never reduced.
  *
  * An OR gate's top node is a negated AND, and an AIGER variable can only be
  * defined as a positive AND, so v = OR(...) gets a buffer v = AND(-n, 1).
- * The file is not simplified: any AIG tool can do that. */
+ * Apart from dropping what the outputs do not read, the file is not
+ * simplified: any AIG tool can do that. */
 class AIGERCircuit : public Circuit {
 	public:
 	// set on the first error (the file is then not written)
