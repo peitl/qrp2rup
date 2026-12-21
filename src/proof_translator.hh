@@ -142,6 +142,12 @@ public:
 	} statistics;
 
 	unordered_map<OldVar, uint64_t> rfao_array_length;
+	/* For each reduced variable, the entries of its decision list up to the
+	 * last one that does not set it false: the list's open tail is false
+	 * in the AIG (see AIGERCircuit), so trailing entries that set false
+	 * reduce to the constant under constant propagation. The size of the
+	 * list that choose_aiger_definitions compares a definition with. */
+	unordered_map<OldVar, uint64_t> aig_list_entries;
 
 	inline void print_statistics() {
 		double relative_core_size_percent = (100.0 * (double) statistics.num_core_proof_lines) / statistics.num_proof_lines;
@@ -209,6 +215,11 @@ public:
 	NewVar formula_max_var = 0;
 	// inputs and outputs of the AIGER strategy (aig)
 	void set_aiger_interface();
+	// whether choose_aiger_definitions runs (off with --aig-no-definitions)
+	bool aig_definitions = true;
+	// replace decision lists in the AIGER strategy by definitions from the
+	// matrix where that is smaller (true QDIMACS formulas)
+	void choose_aiger_definitions();
 	inline NewVar get_fresh_variable() { return ++max_var; }
 	inline void discard_last_variable() { --max_var; }
 

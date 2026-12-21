@@ -413,8 +413,11 @@ bool ProofTranslator::translate() {
 	// TODO: implement different types of encoding (quadratic one-sided, multi-gates)
 	// now handled by the circuit class, legacy code is stored in circuit.hh 
 
-	if (aig)
+	if (aig) {
 		set_aiger_interface();
+		if (aig_definitions && have_formula && primary_type == 1)
+			choose_aiger_definitions();
+	}
 	circuits.close_circuit(max_var);
 	if (aig && !aig->error.empty()) {
 		std::cout << "qrp2rup ERROR: AIGER strategy: " << aig->error << std::endl;
@@ -773,6 +776,9 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			}
 
 			++rfao_array_length[var];
+			// the entry sets var true (OR(-g, new_out) below) if lit < 0
+			if (lit < 0)
+				aig_list_entries[var] = rfao_array_length[var];
 
 			/* out_var is the variable representing the yet unknown partial
 			 * countermodel circuit for var (by default var)
@@ -909,6 +915,8 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			}
 
 			rfao_array_length[var] += 2;
+			// the entries set var to a phase, not a constant
+			aig_list_entries[var] = rfao_array_length[var];
 
 			NewVar var_phase = get_phase(resolvent, var);
 			gvar = auxg.back();
@@ -1768,4 +1776,207 @@ void ProofTranslator::set_aiger_interface() {
 	for (OldVar v : vars)
 		(qinfo(v, primary_type).type == primary_type ? inputs : outputs).push_back(v);
 	aig->set_interface(inputs, outputs, formula_max_var);
+}
+
+/* Definitions from the matrix for the AIGER strategy of a true formula.
+ *
+ * Let v be an existential variable and p one of its literals, and let
+ * (p | R_1), ..., (p | R_k) be the clauses that contain p. Then
+ *     p := OR_j AND(-R_j)
+ * is the least value of p that these clauses allow. Replacing v's decision
+ * list by this definition keeps the strategy winning: in any play of the
+ * winning strategy the matrix is satisfied, so p is true whenever some R_j is
+ * all false; making p false everywhere else satisfies every (p | R_j) through
+ * R_j and every clause with -p through -p, and changes no other clause. One
+ * variable at a time, this holds for any set of definitions that is acyclic
+ * (each is evaluated after the definitions it reads) and in which every R_j
+ * is quantified no deeper than v (so that v reads only what it may see).
+ *
+ * Decision lists read only variables quantified to the left of v (the
+ * literals that stay in a term reduced to v), so a cycle can only run
+ * through definitions within one quantifier block; a variable that keeps its
+ * decision list breaks every cycle through it.
+ *
+ * The choice is greedy (see the orders below), counting the saving of a
+ * definition as the number of entries of v's decision list that do not
+ * reduce to the constant false (aig_list_entries) minus the number of
+ * literals of the definition; for each variable the cheaper polarity first,
+ * the other one if the cheaper one closes a cycle; only definitions that
+ * save something. Variables whose decision list is empty or sets them only
+ * false keep it: in the AIG it is the constant false. The CNF certificate
+ * and the proofs are not affected: they keep the decision lists. */
+void ProofTranslator::choose_aiger_definitions() {
+	// clause indices by literal, over the clauses that are not tautological,
+	// with duplicate literals removed
+	vector<vector<OldLit>> clauses;
+	unordered_map<OldLit, vector<size_t>> occurrences;
+	for (size_t i = 0; i < matrix.size(); ++i) {
+		if (i < tautological.size() && tautological[i])
+			continue;
+		vector<OldLit> c = matrix[i];
+		std::sort(c.begin(), c.end());
+		c.erase(std::unique(c.begin(), c.end()), c.end());
+		for (OldLit l : c)
+			occurrences[l].push_back(clauses.size());
+		clauses.push_back(std::move(c));
+	}
+
+	struct Candidate {
+		OldVar var;
+		bool positive;    // which literal p is defined
+		uint64_t cost;    // number of literals of the definition
+		uint64_t entries; // of the decision list
+	};
+	auto depth = [this](OldVar v) { return qinfo(v, primary_type).depth; };
+	// the candidate for literal p, if it is admissible
+	auto candidate = [&](OldLit p, uint64_t entries, Candidate& cand) {
+		OldVar v = abs(p);
+		uint64_t cost = 0;
+		auto it = occurrences.find(p);
+		if (it != occurrences.end()) {
+			for (size_t ci : it->second) {
+				for (OldLit l : clauses[ci]) {
+					if (l == p)
+						continue;
+					if (depth(abs(l)) > depth(v))
+						return false;
+					++cost;
+				}
+			}
+		}
+		cand = {v, p > 0, cost, entries};
+		return true;
+	};
+
+	vector<Candidate> candidates;
+	// a variable whose decision list only sets it false is constant false
+	// in the AIG: it keeps its list
+	for (const auto& entry : aig_list_entries) {
+		OldVar v = entry.first;
+		if (v > formula_max_var || qinfo(v, primary_type).type == primary_type)
+			continue;
+		Candidate pos, neg;
+		bool has_pos = candidate(v, entry.second, pos), has_neg = candidate(-v, entry.second, neg);
+		if (has_pos && pos.cost < pos.entries)
+			candidates.push_back(pos);
+		if (has_neg && neg.cost < neg.entries)
+			candidates.push_back(neg);
+	}
+	// the variables of its own block that a candidate reads (only through
+	// definitions of these can a cycle run)
+	auto same_block_reads = [&](const Candidate& c) {
+		OldLit p = c.positive ? c.var : -c.var;
+		vector<OldVar> same_block;
+		auto it = occurrences.find(p);
+		if (it != occurrences.end())
+			for (size_t ci : it->second)
+				for (OldLit l : clauses[ci])
+					if (l != p && depth(abs(l)) == depth(c.var))
+						same_block.push_back(abs(l));
+		return same_block;
+	};
+
+	/* The greedy choice in the order of the candidates: a candidate is
+	 * accepted unless its variable already has a definition or it would
+	 * close a cycle. Returns the accepted polarities and the saving. */
+	auto greedy = [&](const vector<Candidate>& order, unordered_map<OldVar, bool>& chosen) {
+		unordered_map<OldVar, vector<OldVar>> reads;
+		unordered_map<OldVar, uint64_t> visited;
+		uint64_t stamp = 0;
+		// whether target is among from or reachable from it through
+		// accepted definitions
+		auto reaches = [&](const vector<OldVar>& from, OldVar target) {
+			++stamp;
+			vector<OldVar> stack(from.begin(), from.end());
+			while (!stack.empty()) {
+				OldVar u = stack.back();
+				stack.pop_back();
+				if (u == target)
+					return true;
+				auto r = reads.find(u);
+				if (r == reads.end() || visited[u] == stamp)
+					continue;
+				visited[u] = stamp;
+				stack.insert(stack.end(), r->second.begin(), r->second.end());
+			}
+			return false;
+		};
+		uint64_t saved = 0;
+		for (const Candidate& c : order) {
+			if (chosen.count(c.var))
+				continue;
+			vector<OldVar> same_block = same_block_reads(c);
+			if (reaches(same_block, c.var))
+				continue;
+			chosen[c.var] = c.positive;
+			reads[c.var] = std::move(same_block);
+			saved += c.entries - c.cost;
+		}
+		return saved;
+	};
+
+	/* The order matters: in a Tseitin encoding a cheap definition can point
+	 * up the circuit (a gate input defined from the gate) and block the
+	 * definitions down the circuit. Three orders are tried, the one that
+	 * saves most wins: largest saving first, and by variable number, down
+	 * and up (circuit encodings usually number gates in topological
+	 * order); for a variable, always the cheaper polarity first. */
+	auto cheaper = [](const Candidate& a, const Candidate& b) {
+		if (a.cost != b.cost) return a.cost < b.cost;
+		return a.positive > b.positive;
+	};
+	vector<std::function<bool(const Candidate&, const Candidate&)>> orders = {
+		[&](const Candidate& a, const Candidate& b) {
+			uint64_t sa = a.entries - a.cost, sb = b.entries - b.cost;
+			if (sa != sb) return sa > sb;
+			if (a.var != b.var) return a.var > b.var;
+			return cheaper(a, b);
+		},
+		[&](const Candidate& a, const Candidate& b) {
+			if (a.var != b.var) return a.var > b.var;
+			return cheaper(a, b);
+		},
+		[&](const Candidate& a, const Candidate& b) {
+			if (a.var != b.var) return a.var < b.var;
+			return cheaper(a, b);
+		},
+	};
+	unordered_map<OldVar, bool> chosen_polarity;
+	uint64_t saved = 0;
+	for (auto& less : orders) {
+		std::sort(candidates.begin(), candidates.end(), less);
+		unordered_map<OldVar, bool> chosen;
+		uint64_t s = greedy(candidates, chosen);
+		if (s > saved) {
+			saved = s;
+			chosen_polarity.swap(chosen);
+		}
+	}
+
+	// write the definitions, in variable order (any order would do)
+	vector<OldVar> defined_vars;
+	for (const auto& entry : chosen_polarity)
+		defined_vars.push_back(entry.first);
+	std::sort(defined_vars.begin(), defined_vars.end());
+	for (OldVar v : defined_vars) {
+		bool positive = chosen_polarity[v];
+		OldLit p = positive ? v : -v;
+		vector<vector<OldLit>> terms;
+		auto it = occurrences.find(p);
+		if (it != occurrences.end()) {
+			for (size_t ci : it->second) {
+				terms.push_back({});
+				for (OldLit l : clauses[ci])
+					if (l != p)
+						terms.back().push_back(-l);
+			}
+		}
+		aig->define_output(v, positive, terms);
+	}
+
+	if (verbosity >= 1) {
+		std::cout << "AIGER strategy: " << defined_vars.size() << " of " << rfao_array_length.size()
+			<< " reduced variables defined by the matrix (about " << saved
+			<< " decision-list entries saved)" << std::endl;
+	}
 }

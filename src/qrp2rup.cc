@@ -38,6 +38,9 @@ const string HELP_MESSAGE =
 		-a, --aig-strategy  also write the strategy as ASCII AIGER <qrp>.aag\n\
 		           (needs the formula file, QDIMACS or QCIR; inputs and\n\
 		           outputs are named by their variables in the formula)\n\
+		--aig-no-definitions  in the AIGER strategy of a true formula, keep\n\
+		           every decision list instead of replacing some by\n\
+		           definitions from the matrix\n\
 		\n\
 		formula is QDIMACS, or QCIR (recognized by its first line, which\n\
 		starts with #); of a QCIR file only the variable numbers are used,\n\
@@ -58,6 +61,7 @@ int main(int argc, char** argv) {
 	int verbosity = 0;
 	bool extract_core = false;
 	bool aig_strategy = false;
+	bool aig_definitions = true;
 	bool write_rup = true, write_qrat = true, write_grat = true;
 
     for (int i = 1; i < argc; i++) {
@@ -88,6 +92,8 @@ int main(int argc, char** argv) {
 			write_grat = false;
 		} else if (strcmp(argv[i], "--aig-strategy") == 0 || strcmp(argv[i], "-a") == 0) {
 			aig_strategy = true;
+		} else if (strcmp(argv[i], "--aig-no-definitions") == 0) {
+			aig_definitions = false;
 		} else if (strlen(argv[i]) == 0) {
 			std::cout << "qrp2rup WARNING: Skipping empty argument at possition " << i << std::endl;
 			continue;
@@ -138,6 +144,7 @@ int main(int argc, char** argv) {
     //delinfo = 1;
 
 	ProofTranslator pt(qrpfile, qdimacs, verbosity, extract_core, aig_strategy, write_rup, write_qrat, write_grat);
+	pt.aig_definitions = aig_definitions;
 	if (pt.translate()) {
 		return 0;
 	} else {

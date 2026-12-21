@@ -64,7 +64,47 @@ int32_t AIGERCircuit::define(NewVar var) {
 	if (member(defined, var))
 		fail("variable " + std::to_string(var) + " is defined twice");
 	mark(defined, var);
+	if (first_definition_record != UINT64_MAX)
+		fail("variable " + std::to_string(var) + " is defined after a definition from the matrix");
 	return 2 * var;
+}
+
+void AIGERCircuit::define_output(NewVar output, bool positive, const vector<vector<OldLit>>& terms) {
+	if (!member(is_output, output) || member(has_definition, output)) {
+		fail("cannot give variable " + std::to_string(output) + " a definition");
+		return;
+	}
+	mark(has_definition, output);
+	if (first_definition_record == UINT64_MAX)
+		first_definition_record = num_records;
+	// the negations of the terms' ANDs: -f = AND of them
+	vector<int32_t> neg_terms;
+	for (const vector<OldLit>& term : terms) {
+		vector<int32_t> rhs;
+		for (OldLit l : term)
+			rhs.push_back(lit(l));
+		int32_t a;
+		if (rhs.empty()) {
+			a = 1;
+		} else if (rhs.size() == 1) {
+			a = rhs[0];
+		} else {
+			a = new_node();
+			and_tree(a, std::move(rhs));
+		}
+		neg_terms.push_back(negate(a));
+	}
+	if (!positive) {
+		// output = -f
+		and_tree(2 * output, std::move(neg_terms));
+	} else if (neg_terms.size() == 1) {
+		record(2 * output, negate(neg_terms[0]), 1);
+	} else {
+		// output = f = -AND(neg_terms), through a buffer as in or_gate_lits
+		int32_t n = new_node();
+		and_tree(n, std::move(neg_terms));
+		record(2 * output, negate(n), 1);
+	}
 }
 
 int32_t AIGERCircuit::new_node() {
@@ -226,6 +266,8 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 	// the record defining each variable and each intermediate node (index + 1,
 	// 0 if none)
 	vector<uint64_t> var_record((size_t) max_var + 1, 0), node_record((size_t) num_nodes + 1, 0);
+	// a definition from the matrix (define_output) wins over the head of the
+	// output's decision list: its records come after all others
 	for (uint64_t r = 0; r < num_records; ++r) {
 		int32_t lhs = records[3 * r];
 		if (lhs >= 0 && (lhs >> 1) <= max_var)
@@ -243,12 +285,15 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 	/* Keep only the ANDs in the cone of the outputs: the translator also
 	 * writes gates that only its RUP proof needs (phases and effective
 	 * literals of merges that no reduction reads, the auxiliary g variables
-	 * of merged reductions). A variable in the cone that is not an input and
-	 * not defined is constant false (see the header). */
-	vector<bool> keep(num_records, false), var_seen((size_t) max_var + 1, false);
+	 * of merged reductions), and the decision lists of outputs with a
+	 * definition. A variable in the cone that is not an input and not
+	 * defined is constant false (see the header). Depth-first, so that a
+	 * cycle (through a definition) is found. */
+	vector<uint8_t> color(num_records, 0); // 0 not seen, 1 on the path, 2 done
+	vector<bool> var_seen((size_t) max_var + 1, false);
 	vector<int32_t> constants;
-	vector<int32_t> stack;
-	auto visit = [&](int32_t x) {
+	vector<std::pair<uint64_t, int>> path; // record, next operand
+	auto enter = [&](int32_t x) {
 		uint64_t r;
 		if (x >= 0) {
 			int32_t v = x >> 1;
@@ -256,13 +301,13 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 				fail("variable " + std::to_string(v) + " is larger than the largest variable");
 				return;
 			}
-			if (v == 0 || var_seen[v])
+			if (v == 0)
 				return;
-			var_seen[v] = true;
 			r = var_record[v];
 			if (r == 0) {
-				if (!member(is_input, v))
+				if (!var_seen[v] && !member(is_input, v))
 					constants.push_back(v);
+				var_seen[v] = true;
 				return;
 			}
 		} else {
@@ -272,25 +317,33 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 				return;
 			}
 		}
-		if (!keep[r - 1]) {
-			keep[r - 1] = true;
-			stack.push_back(records[3 * (r - 1) + 1]);
-			stack.push_back(records[3 * (r - 1) + 2]);
+		if (color[r - 1] == 1) {
+			fail("the strategy has a cycle");
+		} else if (color[r - 1] == 0) {
+			color[r - 1] = 1;
+			path.push_back({r - 1, 0});
 		}
 	};
-	for (int32_t v : outputs)
-		visit(2 * v);
-	while (!stack.empty()) {
-		int32_t x = stack.back();
-		stack.pop_back();
-		visit(x);
+	for (int32_t v : outputs) {
+		enter(2 * v);
+		while (!path.empty() && error.empty()) {
+			uint64_t r = path.back().first;
+			int operand = path.back().second;
+			if (operand < 2) {
+				++path.back().second;
+				enter(records[3 * r + 1 + operand]);
+			} else {
+				color[r] = 2;
+				path.pop_back();
+			}
+		}
 	}
 	if (!error.empty()) {
 		close_circuit();
 		return;
 	}
 	std::sort(constants.begin(), constants.end());
-	uint64_t num_kept = std::count(keep.begin(), keep.end(), true);
+	uint64_t num_kept = num_records - std::count(color.begin(), color.end(), 0);
 
 	std::ofstream out(filename);
 	out << "aag " << ((int64_t) max_var + num_nodes) << " " << inputs.size() << " 0 "
@@ -308,7 +361,7 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 		return 2 * ((int64_t) max_var + (t >> 1)) + (t & 1);
 	};
 	for (uint64_t r = 0; r < num_records; ++r)
-		if (keep[r])
+		if (color[r] != 0)
 			out << convert(records[3 * r]) << " " << convert(records[3 * r + 1]) << " " << convert(records[3 * r + 2]) << "\n";
 	for (int32_t v : constants)
 		out << 2 * v << " 0 0\n";

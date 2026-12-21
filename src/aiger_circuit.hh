@@ -27,6 +27,11 @@ using std::string;
  * defined becomes the constant false: the last link of each strategy chain,
  * which the RUP proof leaves open, and outputs never reduced.
  *
+ * An output (a variable of the strategy's player) can be given a definition
+ * from the matrix after the translation (define_output). Its records come
+ * after all others and win over the head of the output's decision list,
+ * which the output then no longer reads, so the list leaves the cone.
+ *
  * An OR gate's top node is a negated AND, and an AIGER variable can only be
  * defined as a positive AND, so v = OR(...) gets a buffer v = AND(-n, 1).
  * Apart from dropping what the outputs do not read, the file is not
@@ -60,6 +65,12 @@ class AIGERCircuit : public Circuit {
 	void equiv_gate(NewVar output, OldVar input1, NewVar input2) override;
 	void ite_gate(NewVar output, OldLit query, NewLit val_false, NewLit val_true) override;
 
+	// output := f if positive, -f otherwise, where f = OR_j AND(terms[j]):
+	// a definition from the matrix that replaces the output's decision list
+	// (see ProofTranslator::choose_aiger_definitions); at most once per
+	// output, and after all gates of the translation
+	void define_output(NewVar output, bool positive, const vector<vector<OldLit>>& terms);
+
 	// after a failure: write nothing, remove the temporary file
 	void close_circuit() override;
 	// write the AIGER file
@@ -72,6 +83,10 @@ class AIGERCircuit : public Circuit {
 	uint32_t num_nodes = 0;   // intermediate nodes
 	uint64_t num_records = 0; // ANDs in the temporary file
 	vector<bool> defined, used, is_input, is_output;
+	// outputs given a definition by define_output
+	vector<bool> has_definition;
+	// the first record written by define_output (UINT64_MAX if none)
+	uint64_t first_definition_record = UINT64_MAX;
 	vector<int32_t> inputs, outputs;
 	int32_t formula_max_var = 0;
 
