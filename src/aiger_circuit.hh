@@ -67,7 +67,7 @@ class AIGERCircuit : public Circuit {
 
 	// output := f if positive, -f otherwise, where f = OR_j AND(terms[j]):
 	// a definition from the matrix that replaces the output's decision list
-	// (see ProofTranslator::choose_aiger_definitions); at most once per
+	// (see ProofTranslator::choose_aiger_outputs); at most once per
 	// output, and after all gates of the translation
 	void define_output(NewVar output, bool positive, const vector<vector<OldLit>>& terms);
 

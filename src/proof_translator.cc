@@ -415,8 +415,8 @@ bool ProofTranslator::translate() {
 
 	if (aig) {
 		set_aiger_interface();
-		if (aig_definitions && have_formula && primary_type == 1)
-			choose_aiger_definitions();
+		if (aig_definitions)
+			choose_aiger_outputs();
 	}
 	circuits.close_circuit(max_var);
 	if (aig && !aig->error.empty()) {
@@ -778,7 +778,7 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 			++rfao_array_length[var];
 			// the entry sets var true (OR(-g, new_out) below) if lit < 0
 			if (lit < 0)
-				aig_list_entries[var] = rfao_array_length[var];
+				aig_list_not_false.insert(var);
 
 			/* out_var is the variable representing the yet unknown partial
 			 * countermodel circuit for var (by default var)
@@ -916,7 +916,7 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 
 			rfao_array_length[var] += 2;
 			// the entries set var to a phase, not a constant
-			aig_list_entries[var] = rfao_array_length[var];
+			aig_list_not_false.insert(var);
 
 			NewVar var_phase = get_phase(resolvent, var);
 			gvar = auxg.back();
@@ -1778,34 +1778,67 @@ void ProofTranslator::set_aiger_interface() {
 	aig->set_interface(inputs, outputs, formula_max_var);
 }
 
-/* Definitions from the matrix for the AIGER strategy of a true formula.
+/* What the AIGER strategy writes for each output: the smallest of the
+ * constant false, a definition from the matrix, and the decision list, all
+ * counted as written (no folding of constants: that is left to AIG tools).
  *
- * Let v be an existential variable and p one of its literals, and let
- * (p | R_1), ..., (p | R_k) be the clauses that contain p. Then
+ * The constant false: a decision list that only sets its variable false
+ * (none of its entries is in aig_list_not_false) computes the constant false
+ * in the AIG, since the list's open tail is false. Writing the constant
+ * instead is the same strategy; it is done for every formula.
+ *
+ * Definitions from the matrix, for a true QDIMACS formula. Let v be an
+ * existential variable and p one of its literals, and let (p | R_1), ...,
+ * (p | R_k) be the clauses that contain p. Then
  *     p := OR_j AND(-R_j)
  * is the least value of p that these clauses allow. Replacing v's decision
  * list by this definition keeps the strategy winning: in any play of the
  * winning strategy the matrix is satisfied, so p is true whenever some R_j is
  * all false; making p false everywhere else satisfies every (p | R_j) through
- * R_j and every clause with -p through -p, and changes no other clause. One
- * variable at a time, this holds for any set of definitions that is acyclic
- * (each is evaluated after the definitions it reads) and in which every R_j
- * is quantified no deeper than v (so that v reads only what it may see).
+ * R_j and every clause with -p through -p, and changes no other clause.
+ * Starting from the decision lists, which win, the definitions are put in
+ * one variable at a time, each after the definitions it reads; this needs
+ * the definitions to be acyclic, and every R_j quantified no deeper than v
+ * (so that v reads only what it may see).
  *
- * Decision lists read only variables quantified to the left of v (the
- * literals that stay in a term reduced to v), so a cycle can only run
- * through definitions within one quantifier block; a variable that keeps its
- * decision list breaks every cycle through it.
+ * Cycles: a constant reads nothing, and a decision list reads only
+ * variables quantified to the left of its variable (the literals that stay
+ * in a term reduced to it), so a cycle can only run through definitions
+ * within one quantifier block. A definition is not taken if the variables of
+ * its block that it reads reach its variable through definitions already
+ * taken. (AIGERCircuit::close_circuit also fails on any cycle.)
  *
- * The choice is greedy (see the orders below), counting the saving of a
- * definition as the number of entries of v's decision list that do not
- * reduce to the constant false (aig_list_entries) minus the number of
- * literals of the definition; for each variable the cheaper polarity first,
- * the other one if the cheaper one closes a cycle; only definitions that
- * save something. Variables whose decision list is empty or sets them only
- * false keep it: in the AIG it is the constant false. The CNF certificate
- * and the proofs are not affected: they keep the decision lists. */
-void ProofTranslator::choose_aiger_definitions() {
+ * The choice of definitions is greedy (see the orders below), counting the
+ * saving of a definition as the number of entries of v's decision list
+ * (rfao_array_length) minus the number of literals of the definition; for
+ * each variable the cheaper polarity first, the other one if the cheaper one
+ * closes a cycle; only definitions that save something. Variables never
+ * reduced have no decision list: they are constant false already.
+ *
+ * The CNF certificate and the proofs are not affected: they keep the
+ * decision lists, which they need. */
+void ProofTranslator::choose_aiger_outputs() {
+	// the constants: reduced variables of the strategy's player whose
+	// decision list only sets false
+	uint64_t num_constants = 0;
+	unordered_set<OldVar> constant;
+	for (const auto& entry : rfao_array_length) {
+		OldVar v = entry.first;
+		if (v > formula_max_var || qinfo(v, primary_type).type == primary_type)
+			continue;
+		if (!aig_list_not_false.count(v)) {
+			aig->define_output(v, true, {});
+			constant.insert(v);
+			++num_constants;
+		}
+	}
+	if (!(have_formula && primary_type == 1)) {
+		if (verbosity >= 1)
+			std::cout << "AIGER strategy: " << num_constants << " of " << rfao_array_length.size()
+				<< " reduced variables constant false" << std::endl;
+		return;
+	}
+
 	// clause indices by literal, over the clauses that are not tautological,
 	// with duplicate literals removed
 	vector<vector<OldLit>> clauses;
@@ -1849,11 +1882,9 @@ void ProofTranslator::choose_aiger_definitions() {
 	};
 
 	vector<Candidate> candidates;
-	// a variable whose decision list only sets it false is constant false
-	// in the AIG: it keeps its list
-	for (const auto& entry : aig_list_entries) {
+	for (const auto& entry : rfao_array_length) {
 		OldVar v = entry.first;
-		if (v > formula_max_var || qinfo(v, primary_type).type == primary_type)
+		if (v > formula_max_var || qinfo(v, primary_type).type == primary_type || constant.count(v))
 			continue;
 		Candidate pos, neg;
 		bool has_pos = candidate(v, entry.second, pos), has_neg = candidate(-v, entry.second, neg);
@@ -1975,8 +2006,9 @@ void ProofTranslator::choose_aiger_definitions() {
 	}
 
 	if (verbosity >= 1) {
-		std::cout << "AIGER strategy: " << defined_vars.size() << " of " << rfao_array_length.size()
-			<< " reduced variables defined by the matrix (about " << saved
+		std::cout << "AIGER strategy: " << num_constants << " of " << rfao_array_length.size()
+			<< " reduced variables constant false, " << defined_vars.size()
+			<< " defined by the matrix (about " << saved
 			<< " decision-list entries saved)" << std::endl;
 	}
 }

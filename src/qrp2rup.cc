@@ -38,9 +38,10 @@ const string HELP_MESSAGE =
 		-a, --aig-strategy  also write the strategy as ASCII AIGER <qrp>.aag\n\
 		           (needs the formula file, QDIMACS or QCIR; inputs and\n\
 		           outputs are named by their variables in the formula)\n\
-		--aig-no-definitions  in the AIGER strategy of a true formula, keep\n\
-		           every decision list instead of replacing some by\n\
-		           definitions from the matrix\n\
+		--aig-no-definitions  in the AIGER strategy, write every decision\n\
+		           list, also those that only set false (instead of the\n\
+		           constant) and, for a true formula, those that a\n\
+		           definition from the matrix would make smaller\n\
 		\n\
 		formula is QDIMACS, or QCIR (recognized by its first line, which\n\
 		starts with #); of a QCIR file only the variable numbers are used,\n\

@@ -77,6 +77,12 @@ void AIGERCircuit::define_output(NewVar output, bool positive, const vector<vect
 	mark(has_definition, output);
 	if (first_definition_record == UINT64_MAX)
 		first_definition_record = num_records;
+	if (terms.empty()) {
+		// f = OR() = false: the constant
+		int32_t c = positive ? 0 : 1;
+		record(2 * output, c, c);
+		return;
+	}
 	// the negations of the terms' ANDs: -f = AND of them
 	vector<int32_t> neg_terms;
 	for (const vector<OldLit>& term : terms) {
