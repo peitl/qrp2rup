@@ -207,6 +207,7 @@ public:
 	unordered_map<OldVar, NewVar> countermodel_out_var;
 	GRAT_ClauseID conflict_clause;
 
+	// the number of quantifier blocks of the prefix (block d has depth 2d, see qdata)
 	uint32_t max_depth = 0;
 	NewVar max_var = 0;
 	// the largest variable of the formula (prefix and matrix), before any

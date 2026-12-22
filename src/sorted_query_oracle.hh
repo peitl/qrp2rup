@@ -18,8 +18,8 @@ using std::vector;
  * processes literals right to left relies on (the QRAT reduction loops in
  * translate_resolution_step). All literals of a variable are adjacent.
  *
- * Depths are those of ProofTranslator::qinfo: the prefix block for variables
- * in the prefix; for the others 0 (free variables of QDIMACS input) or
+ * Depths are those of ProofTranslator::qinfo: 2d for variables of the d-th
+ * prefix block (see qdata); for the others 0 (free variables of QDIMACS input) or
  * UINT_MAX (Tseitin variables of QCIR traces). The order refers to the
  * translator's data, which must be read before any clause is sorted. */
 class LiteralOrder {

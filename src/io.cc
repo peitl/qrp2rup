@@ -92,7 +92,8 @@ bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_beg
 				max_var = var;
 			if ((size_t) var >= var_data.size())
 				var_data.resize(var + 1, {0, 0, false});
-			var_data[var] = {last_qdepth, qtype == 'a', true};
+			// depth 2d for block d, see qdata
+			var_data[var] = {2 * last_qdepth, qtype == 'a', true};
 		}
 		string rest;
 		if (!terminated || (iss >> rest)) {

@@ -24,7 +24,11 @@ typedef int32_t ClauseCNT;
 
 // quantifier data of a variable
 struct qdata {
-    uint32_t depth; // the leftmost quantifier block has depth == 1, free variables depth 0
+    /* The quantifier depth: 2d for a variable of the d-th quantifier block
+     * (the leftmost block is d == 1), 0 for free variables. The odd depths
+     * lie between blocks: depth 2d + 1 is right after block d and before
+     * block d + 1, where variables defined in the trace can be placed. */
+    uint32_t depth;
     uint8_t type; // type == 1 means the variable is universal (type == 0 is existential)
     bool declared; // false for variables not in the prefix (see ProofTranslator::qinfo)
 };
