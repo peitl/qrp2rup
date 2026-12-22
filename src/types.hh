@@ -31,6 +31,10 @@ struct qdata {
     uint32_t depth;
     uint8_t type; // type == 1 means the variable is universal (type == 0 is existential)
     bool declared; // false for variables not in the prefix (see ProofTranslator::qinfo)
+    // a gate defined in the trace (ProofTranslator::define_gate), which is
+    // not in the prefix: its depth is between blocks (odd), its quantifier
+    // that of the primary player of the constraint it is in (see qinfo)
+    bool gate;
 };
 
 /* auxiliary tuple structures for tuples of objects which are used to retrieve

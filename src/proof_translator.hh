@@ -66,7 +66,9 @@ public:
 
 	/* The quantifier data of var in a constraint whose primary type is
 	 * primary_type. Declared variables have the data of their prefix block.
-	 * An undeclared variable is
+	 * A gate defined in the trace has its depth between blocks, and is
+	 * primary in every constraint: existential in clauses, universal in terms
+	 * (as in QLRUP). Any other undeclared variable is
 	 *  - a free variable, i.e. existential at depth 0, left of every block,
 	 *    if the input is QDIMACS: the trace is in QRP format (DepQBF), or a
 	 *    formula file is given;
@@ -75,12 +77,49 @@ public:
 	 *    at the innermost depth UINT_MAX, so that the same name serves as the
 	 *    Tseitin variable of clauses and of terms. */
 	inline qdata qinfo(OldVar var, int primary_type) const {
-		if ((size_t) var < var_data.size() && var_data[var].declared) {
-			return var_data[var];
+		if ((size_t) var < var_data.size()) {
+			const qdata& q = var_data[var];
+			if (q.declared)
+				return q;
+			if (q.gate)
+				return {q.depth, (uint8_t) primary_type, false, true};
 		}
 		// the depth (0 or UINT_MAX) as in the literal order
-		return {order.depth(var), (uint8_t) (undeclared_are_free ? 0 : primary_type), false};
+		return {order.depth(var), (uint8_t) (undeclared_are_free ? 0 : primary_type), false, false};
 	}
+
+	/* Gates defined in the trace by a line "x <var> <or|and> <lit> ... 0"
+	 * (Qute's CEGAR selectors): a fresh variable defined as the OR or AND of
+	 * formula literals and earlier gates. Every gate is written to the
+	 * certificate as it is read, and its definition lines "o <id> 1 <gate>
+	 * <lit> ... 0" are terms that follow from one of the gate's Tseitin
+	 * clauses (see define_gate, record_gate_axiom). */
+	struct Gate {
+		bool is_and;
+		vector<OldLit> inputs;
+		// the GRAT id of the first of its clauses in the certificate: for
+		// k inputs, first_clause + i - 1 is the binary clause of the i-th
+		// input, first_clause + k the long clause
+		GRAT_ClauseID first_clause;
+	};
+	unordered_map<OldVar, Gate> gates;
+	// the variables of the formula (prefix and matrix), indexed by variable
+	vector<bool> in_formula;
+	// the variables of the trace lines read so far in the second pass, for
+	// the freshness of gates
+	vector<bool> seen_in_trace;
+	inline static void mark(vector<bool>& set, OldVar var) {
+		if ((size_t) var >= set.size())
+			set.resize(std::max((size_t) var + 1, 2 * set.size()), false);
+		set[var] = true;
+	}
+	inline static bool member(const vector<bool>& set, OldVar var) {
+		return var >= 0 && (size_t) var < set.size() && set[var];
+	}
+	// reads a gate definition (x line) and writes the gate to the certificate
+	bool define_gate(const string& line);
+	// checks a definition line of a gate (o line), writes its RUP lemma
+	bool record_gate_axiom(QRP_ClauseID id, OldVar gate);
 
 	unordered_map<QRP_ClauseID, vector<OldVar>> clause_database;
 	// initial terms as they were before the preventive reduction in
@@ -276,11 +315,12 @@ public:
 			unordered_map<QRP_ClauseID, vector<QRP_ClauseID>>& parents_of);
 
 	// reads the literals of a new proof line and the IDs of parent proof lines;
-	// returns a reference to the read clause
+	// returns a reference to the read clause. gate is the gate of a gate
+	// definition line (o line), 0 for any other line
 	QRP_ClauseID read_proof_line(const char * line,
 			QRP_ClauseID& parent_left,
 			vector<QRP_ClauseID>& parents_right,
-			bool &ctype); 
+			bool &ctype, OldVar& gate);
 
 	// combines the matrix of qdiamcs with certificate into combined
 	void combine(string qdimacs, string certificate, string combined);
@@ -344,6 +384,11 @@ public:
 	bool translate();
 
 };
+
+// parse a gate definition "x <var> <or|and> <lit> ... <lit> 0" and a gate
+// definition line "o <id> <0|1> <gate> <lit> ... <lit> 0"; false if malformed
+bool parse_gate_line(const string& line, OldVar& var, bool& is_and, vector<OldLit>& inputs);
+bool parse_gate_axiom_line(const string& line, QRP_ClauseID& id, int& type, OldVar& gate, vector<OldLit>& lits);
 
 // whether the file is QCIR: its first nonblank line is a comment or header (#)
 bool is_qcir_file(const string& filename);

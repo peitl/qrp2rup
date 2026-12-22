@@ -51,6 +51,12 @@ glued-prefix-min.qcir      false  pass
 qcir-gate-collision.qcir   true   pass    # B22: gates 144-146 occur only outside the core; fresh variables reused their numbers
 qcir-unused-gate.qcir      true   pass    # B22: qcir-gate-collision plus gate 147, which no trace line mentions (same trace): only the QCIR file shows it
 
+# CEGAR traces: gates defined in the trace (x lines) and their definition
+# lines (o lines), see project-2027/HANDOVER-qrp2rup-cegar-trace.md; traces by
+# qute-internal bb33953 with --model-generation cegar, or made by hand from one
+cegar-layout.qdimacs       true   pass    # layout.qdimacs of the Qute CEGAR tests: three selectors, none in the core
+cegar-gate-axiom.qdimacs   true   pass    # cegar-layout by hand: the proof resolves an initial term on gate 13 with the gate line o 14
+
 # Invalid traces (made by hand, or from buggy solvers); qrp2rup must reject them
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
 bad-reduce-nontrailing.qdimacs  true   reject   # step 8 reduces existential 1 while universal 2 (deeper) stays
@@ -60,3 +66,5 @@ bad-glued-prefix.qcir           false  reject   # glued-prefix-min with the trac
 qcir-named.qcir                 true   reject=named.variables.are.not.supported  # B25: qcir-gate-collision with named variables (v7, v143), trace by Qute 40dce76; names are not supported, and the message must say so
 bad-line-kind.qdimacs           true   reject=unknown.line.kind  # t1 with a line "d 3 0": a Qute trace line must start with a constraint id; qrp2rup read it as constraint 0
 bad-blank-line.qdimacs          true   reject=unknown.line.kind  # t1 with an empty line in the proof body, which qrp2rup read as an empty constraint with id 0
+bad-gate-axiom.qdimacs          true   reject=does.not.follow.from.a.Tseitin.clause  # cegar-gate-axiom with o 14 = (5, -13), not a Tseitin clause of 13 = or(3, 4)
+bad-gate-not-fresh.qdimacs      true   reject=not.fresh  # cegar-layout where gate 15 occurs in the line o 13 before x 15 (the reference checker check_trace.py accepts it)

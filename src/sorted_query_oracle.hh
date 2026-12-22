@@ -19,7 +19,8 @@ using std::vector;
  * translate_resolution_step). All literals of a variable are adjacent.
  *
  * Depths are those of ProofTranslator::qinfo: 2d for variables of the d-th
- * prefix block (see qdata); for the others 0 (free variables of QDIMACS input) or
+ * prefix block (see qdata), odd depths between blocks for gates defined in
+ * the trace; for the others 0 (free variables of QDIMACS input) or
  * UINT_MAX (Tseitin variables of QCIR traces). The order refers to the
  * translator's data, which must be read before any clause is sorted. */
 class LiteralOrder {
@@ -31,7 +32,7 @@ class LiteralOrder {
 		var_data(var_data), undeclared_are_free(undeclared_are_free) {}
 
 	inline uint32_t depth(OldVar var) const {
-		if ((size_t) var < var_data.size() && var_data[var].declared) {
+		if ((size_t) var < var_data.size() && (var_data[var].declared || var_data[var].gate)) {
 			return var_data[var].depth;
 		}
 		return undeclared_are_free ? 0 : UINT_MAX;

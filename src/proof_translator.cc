@@ -156,6 +156,14 @@ bool ProofTranslator::translate() {
 		matrix = read_qdimacs(); // sets have_formula accordingly
 	}
 	formula_max_var = max_var;
+	// the variables of the formula: of the prefix, and of the matrix (free
+	// variables), if the formula file is read
+	for (OldVar v = 1; (size_t) v < var_data.size(); ++v)
+		if (var_data[v].declared)
+			mark(in_formula, v);
+	for (const vector<OldLit>& clause : matrix)
+		for (OldLit l : clause)
+			mark(in_formula, abs(l));
 	if (aig && !have_formula && !formula_is_qcir) {
 		std::cout << "qrp2rup ERROR: the AIGER strategy (-a) needs the formula file (QDIMACS or QCIR)" << std::endl;
 		circuits.close_circuit();
@@ -257,10 +265,22 @@ bool ProofTranslator::translate() {
 			continue;
 		}*/
 
+		// a gate definition, whether the gate is in the core or not
+		if (!proof_is_qrp && line[0] == 'x') {
+			if (!define_gate(line)) {
+				return false;
+			}
+			for (ofstream& core_writer : core_writers) {
+				core_writer << line << std::endl;
+			}
+			continue;
+		}
+
 		QRP_ClauseID parent_left;
 		vector<QRP_ClauseID> parents_right;
 		bool ctype;
-		QRP_ClauseID current_id = read_proof_line(line.c_str(), parent_left, parents_right, ctype);
+		OldVar gate;
+		QRP_ClauseID current_id = read_proof_line(line.c_str(), parent_left, parents_right, ctype, gate);
 		constraint_type[current_id] = ctype;
 
 		++statistics.num_proof_lines;
@@ -285,8 +305,8 @@ bool ProofTranslator::translate() {
 		sort_and_remove_duplicate_literals(clause_database[current_id], order);
 
 		if (parent_left == 0) {
-			// input clause / initial term
-			if (!record_axiom(current_id)) {
+			// input clause / initial term / definition line of a gate
+			if (gate != 0 ? !record_gate_axiom(current_id, gate) : !record_axiom(current_id)) {
 				return false;
 			}
 			if (!have_formula) {
@@ -1208,6 +1228,130 @@ void ProofTranslator::pack_prop_sequence(OldVar var, bool pos) {
 	}
 }
 
+/* A gate definition "x <var> <or|and> <lit> ... <lit> 0" (Qute's CEGAR
+ * selectors, see project-2027/HANDOVER-qrp2rup-cegar-trace.md). The gate
+ * variable must be fresh: not in the formula, not an earlier gate, and in no
+ * earlier line of the trace. Its inputs must be formula variables or earlier
+ * gates. The gate sits right after the innermost quantifier block of its
+ * inputs (transitively through gates) and before the next block, i.e. at the
+ * odd depth right of its deepest input (see qdata), as in QLRUP.
+ *
+ * The gate is written to the certificate (and the AIGER strategy, where it is
+ * an internal node): the strategy may read it, and its Tseitin clauses justify
+ * the gate's definition lines (record_gate_axiom). A fresh variable defined by
+ * a circuit over the formula's variables does not change what the certificate
+ * proves. Since the gate is primary in every constraint, it is never reduced,
+ * and the strategy reads it only in decision lists of variables to its right,
+ * which see all its inputs. */
+bool ProofTranslator::define_gate(const string& line) {
+	auto error = [&](const string& message) {
+		std::cout << "qrp2rup ERROR: " << message << " (offending line shown below)" << std::endl;
+		std::cout << line << std::endl;
+		return false;
+	};
+	if (!have_formula) {
+		// without it, neither the freshness of the gate nor any initial term
+		// can be checked against the formula
+		return error("a trace that defines gates needs the formula file");
+	}
+	OldVar var;
+	Gate gate;
+	// checked by the first pass
+	parse_gate_line(line, var, gate.is_and, gate.inputs);
+	if (member(in_formula, var))
+		return error("gate variable " + std::to_string(var) + " is not fresh: it is a variable of the formula");
+	if (gates.count(var))
+		return error("gate variable " + std::to_string(var) + " is not fresh: it is defined twice");
+	if (member(seen_in_trace, var))
+		return error("gate variable " + std::to_string(var) + " is not fresh: it occurs in an earlier line of the trace");
+	uint32_t depth = 0;
+	for (OldLit lit : gate.inputs) {
+		OldVar input = abs(lit);
+		if (!member(in_formula, input) && !gates.count(input))
+			return error("input " + std::to_string(input) + " of gate " + std::to_string(var)
+					+ " is neither a variable of the formula nor an earlier gate");
+		depth = std::max(depth, order.depth(input));
+	}
+	// right after the block of the deepest input: 2d -> 2d + 1, and a gate
+	// input at 2d + 1 stays there
+	depth |= 1;
+	if ((size_t) var >= var_data.size())
+		var_data.resize(var + 1, {0, 0, false, false});
+	var_data[var] = {depth, 0, false, true};
+
+	gate.first_clause = num_cnf_clauses + cnf_cert.num_clauses + 1;
+	if (gate.is_and)
+		circuits.and_gate(var, gate.inputs);
+	else
+		circuits.or_gate(var, gate.inputs);
+
+	mark(seen_in_trace, var);
+	for (OldLit lit : gate.inputs)
+		mark(seen_in_trace, abs(lit));
+	gates[var] = std::move(gate);
+	return true;
+}
+
+/* A definition line of a gate, "o <id> 1 <gate> <lit> ... <lit> 0": a term
+ * that follows from one Tseitin clause of the gate, i.e. the negations of its
+ * literals contain all literals of that clause. For g = OR(l_1..l_k) the
+ * clauses are (g, -l_i) and (-g, l_1..l_k), for g = AND(l_1..l_k) they are
+ * (-g, l_i) and (g, -l_1..-l_k). The term is stored negated, so the stored
+ * clause must contain the Tseitin clause; its RUP lemma is a weakening of
+ * that clause of the certificate. The lemma is written even if it equals the
+ * clause, so that deleting it never deletes a clause of the certificate.
+ * (Definition lines of type 0, clauses, are refused by the first pass.) */
+bool ProofTranslator::record_gate_axiom(QRP_ClauseID id, OldVar gate) {
+
+	++statistics.num_core_axioms;
+
+	auto it = gates.find(gate);
+	if (it == gates.end()) {
+		std::cout << "ERROR: Gate definition line with the id " << id << " refers to " << gate
+			<< ", which is not a gate defined earlier" << std::endl;
+		return false;
+	}
+	const Gate& g = it->second;
+	vector<OldLit>& clause = clause_database[id];
+	// the sign of the gate's own literal in the long clause and in the binary
+	// clauses, and the sign of the inputs in the long clause
+	OldLit long_gate = g.is_and ? gate : -gate;
+	OldLit input_sign = g.is_and ? -1 : 1;
+
+	GRAT_ClauseID tseitin = 0;
+	if (has_literal(clause, -long_gate, order)) {
+		for (size_t i = 0; i < g.inputs.size(); ++i) {
+			if (has_literal(clause, -input_sign * g.inputs[i], order)) {
+				tseitin = g.first_clause + i;
+				break;
+			}
+		}
+	}
+	if (tseitin == 0 && has_literal(clause, long_gate, order)) {
+		bool contains_all = true;
+		for (OldLit lit : g.inputs) {
+			if (!has_literal(clause, input_sign * lit, order)) {
+				contains_all = false;
+				break;
+			}
+		}
+		if (contains_all) {
+			tseitin = g.first_clause + g.inputs.size();
+		}
+	}
+	if (tseitin == 0) {
+		std::cout << "ERROR: Gate definition line with the id " << id
+			<< " does not follow from a Tseitin clause of gate " << gate << std::endl;
+		return false;
+	}
+
+	rup.write_clause(clause);
+	get_grat_id[id] = -rup.num_clauses;
+	gman.open_rup_lemma(-rup.num_clauses);
+	gman.close_rup_lemma(tseitin);
+	return true;
+}
+
 bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 
 	++statistics.num_core_axioms;
@@ -1296,7 +1440,16 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 		get_grat_id.erase(reduct_id);
 	} else {
 		// input clause
-		
+
+		// gates in clauses would need their definitions in the QRAT proof
+		for (OldLit lit : clause_database[current_id]) {
+			if (gates.count(abs(lit))) {
+				std::cout << "ERROR: Input clause with the id " << current_id << " contains the gate "
+					<< abs(lit) << " (gates in clauses are not supported)" << std::endl;
+				return false;
+			}
+		}
+
 		/* TODO: figure out how to test for input clause properly
 		 * the problems are:
 		 *
@@ -1762,22 +1915,19 @@ NewVar ProofTranslator::make_eflit(OldVar var, NewVar phase_var) {
  * (the universal player of a false formula, the existential player of a true
  * one): its variables are the outputs, the primary player's the inputs. */
 void ProofTranslator::set_aiger_interface() {
-	vector<bool> in_formula(formula_max_var + 1, false);
-	for (OldVar v = 1; v <= formula_max_var; ++v)
-		if ((size_t) v < var_data.size() && var_data[v].declared)
-			in_formula[v] = true;
-	for (const vector<OldLit>& clause : matrix)
-		for (OldLit l : clause)
-			in_formula[abs(l)] = true;
 	vector<OldVar> vars;
 	for (OldVar v = 1; v <= formula_max_var; ++v)
-		if (in_formula[v])
+		if (member(in_formula, v))
 			vars.push_back(v);
 	std::sort(vars.begin(), vars.end(), [this](OldVar x, OldVar y) { return order.vars_less(x, y); });
 	vector<int32_t> inputs, outputs;
 	for (OldVar v : vars)
 		(qinfo(v, primary_type).type == primary_type ? inputs : outputs).push_back(v);
-	aig->set_interface(inputs, outputs, formula_max_var);
+	// the gates defined in the trace are internal nodes of the strategy
+	vector<int32_t> internal;
+	for (const auto& entry : gates)
+		internal.push_back(entry.first);
+	aig->set_interface(inputs, outputs, formula_max_var, internal);
 }
 
 /* What the AIGER strategy writes for each output: the smallest of the

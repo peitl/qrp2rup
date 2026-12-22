@@ -92,9 +92,9 @@ bool ProofTranslator::read_prefix(std::ifstream& qrp, std::streampos& matrix_beg
 			if (var > max_var)
 				max_var = var;
 			if ((size_t) var >= var_data.size())
-				var_data.resize(var + 1, {0, 0, false});
+				var_data.resize(var + 1, {0, 0, false, false});
 			// depth 2d for block d, see qdata
-			var_data[var] = {2 * last_qdepth, qtype == 'a', true};
+			var_data[var] = {2 * last_qdepth, qtype == 'a', true, false};
 		}
 		string rest;
 		if (!terminated || (iss >> rest)) {
@@ -126,6 +126,47 @@ static char* read_literals(long int first, char* p, NewVar& max_var) {
 	return p;
 }
 
+// reads literals up to the terminating 0, which must end the line
+static bool read_terminated_literals(std::istringstream& iss, vector<OldLit>& lits) {
+	lits.clear();
+	long long lit;
+	while (iss >> lit) {
+		if (lit == 0) {
+			string rest;
+			return !(iss >> rest);
+		}
+		if (lit < -INT32_MAX || lit > INT32_MAX)
+			return false;
+		lits.push_back(lit);
+	}
+	return false;
+}
+
+bool parse_gate_line(const string& line, OldVar& var, bool& is_and, vector<OldLit>& inputs) {
+	std::istringstream iss(line);
+	string kind, op;
+	long long v;
+	if (!(iss >> kind) || kind != "x" || !(iss >> v) || v <= 0 || v > INT32_MAX
+			|| !(iss >> op) || (op != "or" && op != "and"))
+		return false;
+	var = v;
+	is_and = op == "and";
+	return read_terminated_literals(iss, inputs);
+}
+
+bool parse_gate_axiom_line(const string& line, QRP_ClauseID& id, int& type, OldVar& gate, vector<OldLit>& lits) {
+	std::istringstream iss(line);
+	string kind;
+	long long i, t, g;
+	if (!(iss >> kind) || kind != "o" || !(iss >> i) || i <= 0 || i > UINT32_MAX
+			|| !(iss >> t) || (t != 0 && t != 1) || !(iss >> g) || g <= 0 || g > INT32_MAX)
+		return false;
+	id = i;
+	type = t;
+	gate = g;
+	return read_terminated_literals(iss, lits);
+}
+
 vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qrp,
 		unordered_map<QRP_ClauseID, vector<QRP_ClauseID>>& parents_of) {
 
@@ -135,16 +176,56 @@ vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qr
 	int empty_constraint_type = 0;
 	while (std::getline(qrp, line)) {
 
-		/* Every line of the proof body is a constraint, which starts with its
-		 * id. Anything else (another kind of line, an empty line) would be
-		 * read as a constraint with id 0 and rejected later with a
+		// a syntax or support error in this line
+		auto line_error = [&](const string& message) {
+			std::cout << "qrp2rup ERROR: " << message << " (offending line shown below)" << std::endl;
+			std::cout << line << std::endl;
+			empty_constraint_ids.clear();
+			return empty_constraint_ids;
+		};
+
+		// a gate definition: not a node of the proof, its variables are not
+		// fresh (see define_gate for its checks)
+		if (!line.empty() && line[0] == 'x') {
+			OldVar var;
+			bool is_and;
+			vector<OldLit> inputs;
+			if (!parse_gate_line(line, var, is_and, inputs))
+				return line_error("malformed gate definition, expected x <var> <or|and> <lit> ... <lit> 0");
+			max_var = std::max(max_var, var);
+			for (OldLit lit : inputs)
+				max_var = std::max(max_var, abs(lit));
+			continue;
+		}
+
+		// a definition line of a gate: a premise-less constraint (see
+		// record_gate_axiom for its checks)
+		if (!line.empty() && line[0] == 'o') {
+			QRP_ClauseID id;
+			int type;
+			OldVar gate;
+			vector<OldLit> lits;
+			if (!parse_gate_axiom_line(line, id, type, gate, lits))
+				return line_error("malformed gate definition line, expected o <id> <0|1> <gate> <lit> ... <lit> 0");
+			if (type == 0)
+				return line_error("gate definition clauses (o lines of type 0) are not supported, only terms");
+			parents_of[id] = {};
+			max_var = std::max(max_var, gate);
+			for (OldLit lit : lits)
+				max_var = std::max(max_var, abs(lit));
+			continue;
+		}
+
+		/* Every other line of the proof body is a constraint, which starts
+		 * with its id. Anything else (another kind of line, an empty line)
+		 * would be read as a constraint with id 0 and rejected later with a
 		 * misleading message, or not at all. */
 		if (line.empty() || !isdigit((unsigned char) line[0])) {
 			std::cout << "qrp2rup ERROR: unknown line kind in the trace: ";
 			if (line.empty())
 				std::cout << "an empty line";
 			else
-				std::cout << "a line that starts with '" << line[0] << "', not with a constraint id";
+				std::cout << "a line that starts with '" << line[0] << "', not with a constraint id, x or o";
 			std::cout << " (offending line shown below)" << std::endl;
 			std::cout << line << std::endl;
 			empty_constraint_ids.clear();
@@ -415,7 +496,23 @@ bool ProofTranslator::check_qcir_prefix() {
 QRP_ClauseID ProofTranslator::read_proof_line(const char * line,
 		QRP_ClauseID& parent_left,
 		vector<QRP_ClauseID>& parents_right,
-		bool &ctype) {
+		bool &ctype, OldVar& gate) {
+
+	gate = 0;
+	if (!proof_is_qrp && line[0] == 'o') {
+		// a gate definition line, already checked by the first pass
+		QRP_ClauseID id;
+		int type;
+		vector<OldLit> lits;
+		parse_gate_axiom_line(line, id, type, gate, lits);
+		ctype = type;
+		mark(seen_in_trace, gate);
+		for (OldLit lit : lits)
+			mark(seen_in_trace, abs(lit));
+		clause_database[id] = std::move(lits);
+		parent_left = 0;
+		return id;
+	}
 
 	char * tmp;
 	QRP_ClauseID id = strtoul(line, &tmp, 10);
@@ -433,6 +530,7 @@ QRP_ClauseID ProofTranslator::read_proof_line(const char * line,
 	OldLit lit;
 	while ((lit = strtol(tmp, &tmp, 10)) != 0) {
 		clause_database[id].push_back(lit);
+		mark(seen_in_trace, abs(lit));
 
 		// autodetect and save information about auxiliary variables
 		/* actually don't do it, as we want to be able to have the same

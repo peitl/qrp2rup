@@ -36,12 +36,13 @@ bool AIGERCircuit::member(const vector<bool>& set, int32_t var) {
 }
 
 void AIGERCircuit::set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs,
-		int32_t formula_max_var) {
+		int32_t formula_max_var, const vector<int32_t>& internal) {
 	this->inputs = inputs;
 	this->outputs = outputs;
 	this->formula_max_var = formula_max_var;
 	for (int32_t v : inputs) mark(is_input, v);
 	for (int32_t v : outputs) mark(is_output, v);
+	for (int32_t v : internal) mark(is_internal, v);
 }
 
 int32_t AIGERCircuit::lit(NewLit l) {
@@ -245,7 +246,8 @@ void AIGERCircuit::close_circuit(NewVar max_var) {
 	// a gate variable of a QCIR formula in the strategy: an extraction bug,
 	// or a solver that places gate variables inside the prefix
 	for (int32_t v = 1; v <= formula_max_var; ++v)
-		if ((member(used, v) || member(defined, v)) && !member(is_input, v) && !member(is_output, v)) {
+		if ((member(used, v) || member(defined, v)) && !member(is_input, v) && !member(is_output, v)
+				&& !member(is_internal, v)) {
 			fail("variable " + std::to_string(v) + " of the formula is neither an input nor an output (a gate variable?), but the strategy uses it");
 			break;
 		}

@@ -48,9 +48,11 @@ class AIGERCircuit : public Circuit {
 	// inputs are the opponent's variables, outputs the strategy's variables.
 	// formula_max_var is the formula's largest variable: a variable up to it
 	// that is neither an input nor an output (a QCIR gate variable) must not
-	// occur in the strategy, which would then depend on it (close fails)
+	// occur in the strategy, which would then depend on it (close fails),
+	// unless it is internal: a gate defined in the trace, which the strategy
+	// defines itself
 	void set_interface(const vector<int32_t>& inputs, const vector<int32_t>& outputs,
-			int32_t formula_max_var);
+			int32_t formula_max_var, const vector<int32_t>& internal);
 
 	void or_gate(NewVar output, vector<NewLit>::const_iterator begin,
 			vector<NewLit>::const_iterator end) override;
@@ -82,7 +84,7 @@ class AIGERCircuit : public Circuit {
 	bool finished = false;
 	uint32_t num_nodes = 0;   // intermediate nodes
 	uint64_t num_records = 0; // ANDs in the temporary file
-	vector<bool> defined, used, is_input, is_output;
+	vector<bool> defined, used, is_input, is_output, is_internal;
 	// outputs given a definition by define_output
 	vector<bool> has_definition;
 	// the first record written by define_output (UINT64_MAX if none)
