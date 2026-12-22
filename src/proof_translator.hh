@@ -262,6 +262,14 @@ public:
 	void set_aiger_interface();
 	// whether choose_aiger_outputs runs (off with --aig-no-definitions)
 	bool aig_definitions = true;
+	/* What decision lists read, for choose_aiger_outputs, recorded only if
+	 * it gives definitions (-a, a true formula given as a QDIMACS file).
+	 * For each reduction step: the variables reduced, and the existential
+	 * variables of the formula that their new decision-list entries read,
+	 * apart from existential inputs of gates (see choose_aiger_outputs). */
+	bool track_list_reads = false;
+	vector<vector<OldVar>> reduction_reduced;
+	vector<vector<OldVar>> reduction_reads;
 	// for each output of the AIGER strategy, write the smallest of: the
 	// constant false (a decision list that only sets false), a definition
 	// from the matrix (true QDIMACS formulas), the decision list

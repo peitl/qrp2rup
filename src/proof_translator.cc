@@ -213,6 +213,8 @@ bool ProofTranslator::translate() {
 	conflict_clause = 0;
 	//gman.unit_clause(num_cnf_clauses + cert.num_clauses); // declare CONST_TRUE unit
 
+	track_list_reads = aig && aig_definitions && have_formula && primary_type == 1;
+
 	if (have_formula && primary_type == 1) {
 		// the following can happen:
 		// Suppose the true QBF F has a tautological clause C that is discarded in
@@ -713,6 +715,27 @@ int ProofTranslator::translate_resolution_step(QRP_ClauseID parent_left,
 	if (!reduced_lits.empty()) {
 
 		++statistics.num_core_reduction_steps;
+
+		/* The new entries of the reduced variables read g, the shadow of the
+		 * conclusion: its literals, and effective literals of its merged
+		 * variables, which read the variable and its phase; the entries of a
+		 * merged reduced variable also read its own phase. A phase reads
+		 * pivots, which are universal or gates (primary in terms). (The
+		 * auxiliary g variables of merged reductions, which read the other
+		 * variables reduced here, serve only the RUP proof.) */
+		if (track_list_reads) {
+			reduction_reduced.push_back({});
+			reduction_reads.push_back({});
+			for (OldLit lit : reduced_lits) {
+				reduction_reduced.back().push_back(abs(lit));
+			}
+			for (OldLit lit : clause_database[resolvent]) {
+				OldVar var = abs(lit);
+				if (!gates.count(var) && qinfo(var, primary_type).type != primary_type) {
+					reduction_reads.back().push_back(var);
+				}
+			}
+		}
 
 		// initialize all g-variables
 		NewVar g = get_fresh_variable();
@@ -2007,14 +2030,36 @@ void ProofTranslator::set_aiger_interface() {
  * (p | R_k) be the clauses that contain p. Then
  *     p := OR_j AND(-R_j)
  * is the least value of p that these clauses allow. Replacing v's decision
- * list by this definition keeps the strategy winning: in any play of the
- * winning strategy the matrix is satisfied, so p is true whenever some R_j is
- * all false; making p false everywhere else satisfies every (p | R_j) through
- * R_j and every clause with -p through -p, and changes no other clause.
- * Starting from the decision lists, which win, the definitions are put in
- * one variable at a time, each after the definitions it reads; this needs
- * the definitions to be acyclic, and every R_j quantified no deeper than v
- * (so that v reads only what it may see).
+ * list by this definition keeps the strategy winning, provided that no
+ * decision list that stays in the strategy reads v (below). Starting from
+ * the decision lists, which win, the definitions are put in one variable at
+ * a time, each after the definitions it reads; this needs the definitions to
+ * be acyclic, and every R_j quantified no deeper than v (so that v reads
+ * only what it may see). In one such step, let every other variable that
+ * reads v still read the value v had before (its decision list). In any play
+ * of the winning strategy the matrix is satisfied, so p is true whenever
+ * some R_j is all false; making p false everywhere else satisfies every
+ * (p | R_j) through R_j and every clause with -p through -p, and no other
+ * variable changes its value. The old value of v is read only by decision
+ * lists: by none that stays, and by those of variables defined in later
+ * steps, which disappear in their step (definitions defined in earlier steps
+ * do not read v). So in the end nothing reads it.
+ *
+ * Without that proviso the step fails: the other decision lists are
+ * functions of v that win on the plays of the strategy they come from, not
+ * on plays where v has another value. In Ey Au Ez . (z | u) & (z | -u) with
+ * the strategy y := 1, z := y, the definition y := false (no clause contains
+ * y) makes z lose.
+ *
+ * What a decision list reads (track_list_reads): the entries made in a
+ * reduction step read the existential variables of the conclusion (through
+ * the shadow clause and effective literals), and through phases the pivots,
+ * i.e. universal variables and gates. Of the gates, only their existential inputs matter, which a
+ * definition may only have if no decision list stays (none in Qute's CEGAR
+ * selectors). This over-approximates what the lists read: a definition is
+ * then dropped when it might be read. After the greedy choice below, the
+ * definitions that a remaining decision list reads are dropped, until none
+ * is (dropping one keeps its decision list, which may read others).
  *
  * Cycles: a constant reads nothing, and a decision list reads only
  * variables quantified to the left of its variable (the literals that stay
@@ -2125,7 +2170,8 @@ void ProofTranslator::choose_aiger_outputs() {
 	/* The greedy choice in the order of the candidates: a candidate is
 	 * accepted unless its variable already has a definition or it would
 	 * close a cycle. Returns the accepted polarities and the saving. */
-	auto greedy = [&](const vector<Candidate>& order, unordered_map<OldVar, bool>& chosen) {
+	auto greedy = [&](const vector<Candidate>& order, unordered_map<OldVar, bool>& chosen,
+			unordered_map<OldVar, uint64_t>& gain) {
 		unordered_map<OldVar, vector<OldVar>> reads;
 		unordered_map<OldVar, uint64_t> visited;
 		uint64_t stamp = 0;
@@ -2155,6 +2201,7 @@ void ProofTranslator::choose_aiger_outputs() {
 			if (reaches(same_block, c.var))
 				continue;
 			chosen[c.var] = c.positive;
+			gain[c.var] = c.entries - c.cost;
 			reads[c.var] = std::move(same_block);
 			saved += c.entries - c.cost;
 		}
@@ -2187,14 +2234,66 @@ void ProofTranslator::choose_aiger_outputs() {
 			return cheaper(a, b);
 		},
 	};
+	// the existential inputs of gates, which decision lists may read through
+	// phases (see above)
+	vector<OldVar> gate_inputs;
+	for (const auto& entry : gates)
+		for (OldLit l : entry.second.inputs)
+			if (!gates.count(abs(l)) && qinfo(abs(l), primary_type).type != primary_type)
+				gate_inputs.push_back(abs(l));
+	/* Drops the chosen definitions that a decision list staying in the
+	 * strategy may read, until there are none (see above); counts them in
+	 * dropped and returns the saving of the others. */
+	auto drop_read = [&](unordered_map<OldVar, bool>& chosen, unordered_map<OldVar, uint64_t>& gain,
+			uint64_t& dropped) {
+		// whether x keeps its decision list
+		auto listed = [&](OldVar x) {
+			return !constant.count(x) && !chosen.count(x);
+		};
+		bool changed = true;
+		while (changed) {
+			changed = false;
+			vector<bool> read;
+			bool any_list = false;
+			for (size_t i = 0; i < reduction_reduced.size(); ++i) {
+				if (std::any_of(reduction_reduced[i].begin(), reduction_reduced[i].end(), listed)) {
+					any_list = true;
+					for (OldVar w : reduction_reads[i])
+						mark(read, w);
+				}
+			}
+			if (any_list)
+				for (OldVar w : gate_inputs)
+					mark(read, w);
+			for (auto it = chosen.begin(); it != chosen.end();) {
+				if (member(read, it->first)) {
+					gain.erase(it->first);
+					it = chosen.erase(it);
+					++dropped;
+					changed = true;
+				} else {
+					++it;
+				}
+			}
+		}
+		uint64_t s = 0;
+		for (const auto& entry : gain)
+			s += entry.second;
+		return s;
+	};
+
 	unordered_map<OldVar, bool> chosen_polarity;
-	uint64_t saved = 0;
+	uint64_t saved = 0, num_dropped = 0;
 	for (auto& less : orders) {
 		std::sort(candidates.begin(), candidates.end(), less);
 		unordered_map<OldVar, bool> chosen;
-		uint64_t s = greedy(candidates, chosen);
+		unordered_map<OldVar, uint64_t> gain;
+		greedy(candidates, chosen, gain);
+		uint64_t dropped = 0;
+		uint64_t s = drop_read(chosen, gain, dropped);
 		if (s > saved) {
 			saved = s;
+			num_dropped = dropped;
 			chosen_polarity.swap(chosen);
 		}
 	}
@@ -2224,6 +2323,7 @@ void ProofTranslator::choose_aiger_outputs() {
 		std::cout << "AIGER strategy: " << num_constants << " of " << rfao_array_length.size()
 			<< " reduced variables constant false, " << defined_vars.size()
 			<< " defined by the matrix (about " << saved
-			<< " decision-list entries saved)" << std::endl;
+			<< " decision-list entries saved; " << num_dropped
+			<< " more definitions dropped: a decision list reads them)" << std::endl;
 	}
 }

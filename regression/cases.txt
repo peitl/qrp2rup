@@ -51,6 +51,12 @@ glued-prefix-min.qcir      false  pass
 qcir-gate-collision.qcir   true   pass    # B22: gates 144-146 occur only outside the core; fresh variables reused their numbers
 qcir-unused-gate.qcir      true   pass    # B22: qcir-gate-collision plus gate 147, which no trace line mentions (same trace): only the QCIR file shows it
 
+# AIGER strategy with definitions from the matrix: a definition must not be
+# read by a decision list that stays (the AIGER strategy lost before; the CNF
+# certificate won)
+aig-definitions-f78.qdimacs  true  pass   # the definition of 9 lowered it, and decision lists of block 15 read 9
+aig-definitions-f13-cegar.qdimacs  true  pass  # the same with a CEGAR trace
+
 # CEGAR traces: gates defined in the trace (x lines) and their definition
 # lines (o lines), see project-2027/HANDOVER-qrp2rup-cegar-trace.md; traces by
 # qute-internal bb33953 with --model-generation cegar, or made by hand from one
