@@ -1,0 +1,6 @@
+c t1 (forall x exists y (x <-> y), TRUE); the trace has a line of an unknown kind: "d 3 0"
+p cnf 2 2
+a 1 0
+e 2 0
+-1 2 0
+1 -2 0

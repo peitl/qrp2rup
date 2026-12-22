@@ -58,3 +58,5 @@ bad-nonhitting.qdimacs          true   reject   # initial term 3 = {-1} does not
 bad-no-empty-depqbf.qdimacs     false  reject   # f1-depqbf without its empty clause (QRP format)
 bad-glued-prefix.qcir           false  reject   # glued-prefix-min with the trace of unfixed Qute: constraint 1 glued onto the prefix line
 qcir-named.qcir                 true   reject=named.variables.are.not.supported  # B25: qcir-gate-collision with named variables (v7, v143), trace by Qute 40dce76; names are not supported, and the message must say so
+bad-line-kind.qdimacs           true   reject=unknown.line.kind  # t1 with a line "d 3 0": a Qute trace line must start with a constraint id; qrp2rup read it as constraint 0
+bad-blank-line.qdimacs          true   reject=unknown.line.kind  # t1 with an empty line in the proof body, which qrp2rup read as an empty constraint with id 0

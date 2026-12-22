@@ -1,4 +1,5 @@
 #include "proof_translator.hh"
+#include <cctype>
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
@@ -133,6 +134,22 @@ vector<QRP_ClauseID> ProofTranslator::parse_DAG_structure_Qute(std::ifstream& qr
 	vector<QRP_ClauseID> empty_constraint_ids;
 	int empty_constraint_type = 0;
 	while (std::getline(qrp, line)) {
+
+		/* Every line of the proof body is a constraint, which starts with its
+		 * id. Anything else (another kind of line, an empty line) would be
+		 * read as a constraint with id 0 and rejected later with a
+		 * misleading message, or not at all. */
+		if (line.empty() || !isdigit((unsigned char) line[0])) {
+			std::cout << "qrp2rup ERROR: unknown line kind in the trace: ";
+			if (line.empty())
+				std::cout << "an empty line";
+			else
+				std::cout << "a line that starts with '" << line[0] << "', not with a constraint id";
+			std::cout << " (offending line shown below)" << std::endl;
+			std::cout << line << std::endl;
+			empty_constraint_ids.clear();
+			return empty_constraint_ids;
+		}
 
 		char * tmp_line;
 

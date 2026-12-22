@@ -86,6 +86,17 @@ bool ProofTranslator::translate() {
 		empty_constraint_ids = parse_DAG_structure_Qute(qrp, parents_of);
 	}
 
+	// a syntax error, or no empty constraint (primary_type is then only its
+	// default, so the note below would be wrong)
+	if (empty_constraint_ids.empty()) {
+		std::cerr << "FAIL" << std::endl;
+		circuits.close_circuit();
+		rup.ofs.close();
+		/*if (extract_core)
+			core_writer.close();*/
+		return false;
+	}
+
 	// The QRAT proof of a term proof (a true formula) would be a refutation of
 	// the negated formula (prefix flipped, matrix negated), not a proof about the
 	// given formula, so no checker could verify it against the formula. Don't
@@ -94,15 +105,6 @@ bool ProofTranslator::translate() {
 		qrat.disable();
 		if (verbosity >= 0)
 			std::cout << "qrp2rup NOTE: the trace proves the formula true; no QRAT proof is written for true formulas" << std::endl;
-	}
-
-	if (empty_constraint_ids.empty()) {
-		std::cerr << "FAIL" << std::endl;
-		circuits.close_circuit();
-		rup.ofs.close();
-		/*if (extract_core)
-			core_writer.close();*/
-		return false;
 	}
 
 	statistics.num_empty_constraints = empty_constraint_ids.size();
