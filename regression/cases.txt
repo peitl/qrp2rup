@@ -63,6 +63,8 @@ aig-definitions-f13-cegar.qdimacs  true  pass  # the same with a CEGAR trace
 cegar-layout.qdimacs       true   pass    # layout.qdimacs of the Qute CEGAR tests: three selectors, none in the core
 cegar-gate-axiom.qdimacs   true   pass    # cegar-layout by hand: the proof resolves an initial term on gate 13 with the gate line o 14
 cegar-f119.qdimacs         true   pass    # a fuzz formula: initial terms hit clauses through gates, resolutions on gates with gate lines
+cegar-last-f245.qdimacs    true   pass    # with --cegar-blocks last: five gate hits, seven lines with gates in the core
+cegar-false-f99.qdimacs    false  pass    # a false formula: 34 gates and their lines, none in the core; the QRAT proof is unaffected
 
 # Invalid traces (made by hand, or from buggy solvers); qrp2rup must reject them
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
