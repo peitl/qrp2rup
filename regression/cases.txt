@@ -58,7 +58,7 @@ aig-definitions-f78.qdimacs  true  pass   # the definition of 9 lowered it, and 
 aig-definitions-f13-cegar.qdimacs  true  pass  # the same with a CEGAR trace
 
 # CEGAR traces: gates defined in the trace (x lines) and their definition
-# lines (o lines), see project-2027/HANDOVER-qrp2rup-cegar-trace.md; traces by
+# lines (o lines), see "Gates defined in the trace" in README.md; traces by
 # qute-internal bb33953 with --model-generation cegar, or made by hand from one
 cegar-layout.qdimacs       true   pass    # layout.qdimacs of the Qute CEGAR tests: three selectors, none in the core
 cegar-gate-axiom.qdimacs   true   pass    # cegar-layout by hand: the proof resolves an initial term on gate 13 with the gate line o 14

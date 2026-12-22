@@ -1252,7 +1252,7 @@ void ProofTranslator::pack_prop_sequence(OldVar var, bool pos) {
 }
 
 /* A gate definition "x <var> <or|and> <lit> ... <lit> 0" (Qute's CEGAR
- * selectors, see project-2027/HANDOVER-qrp2rup-cegar-trace.md). The gate
+ * selectors, see "Gates defined in the trace" in README.md). The gate
  * variable must be fresh: not in the formula, not an earlier gate, and in no
  * earlier line of the trace. Its inputs must be formula variables or earlier
  * gates. The gate sits right after the innermost quantifier block of its
