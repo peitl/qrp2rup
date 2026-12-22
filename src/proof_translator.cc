@@ -1352,6 +1352,43 @@ bool ProofTranslator::record_gate_axiom(QRP_ClauseID id, OldVar gate) {
 	return true;
 }
 
+/* Whether all inputs of the gate occur in the matrix clause (a true
+ * formula's, which is not sorted and may repeat literals); if so, positions
+ * gets the position (from 1) in the clause of each input, in input order. */
+bool ProofTranslator::gate_inputs_in_clause(const Gate& gate, const vector<OldLit>& clause,
+		vector<size_t>& positions) {
+	positions.clear();
+	for (OldLit input : gate.inputs) {
+		auto it = std::find(clause.begin(), clause.end(), input);
+		if (it == clause.end())
+			return false;
+		positions.push_back(it - clause.begin() + 1);
+	}
+	return true;
+}
+
+/* The GRAT id of the RUP lemma (-s, c_C) for an OR gate s = OR(L) whose
+ * inputs L all occur in the matrix clause C (of a true formula), with c_C the
+ * Tseitin variable of C. With s true and c_C false, the clauses (c_C, -l) of
+ * C's definition make every l in L false (positions: where in C, from 1), and
+ * the gate's long clause (-s, L) is falsified. The lemma is written once per
+ * gate and clause. clause_start is the GRAT id before C's first clause. */
+GRAT_ClauseID ProofTranslator::gate_hit_lemma(OldVar s, size_t clause_idx, GRAT_ClauseID clause_start,
+		const vector<size_t>& positions) {
+	auto cached = gate_hit_lemmas.find({(QRP_ClauseID) clause_idx, s});
+	if (cached != gate_hit_lemmas.end())
+		return cached->second;
+	const Gate& gate = gates[s];
+	rup.write_clause<NewLit>({-s, clause_tseitin_variables[clause_idx]});
+	GRAT_ClauseID lemma = -rup.num_clauses;
+	gman.open_rup_lemma(lemma);
+	for (size_t position : positions)
+		gman.unit(clause_start + position);
+	gman.close_rup_lemma(gate.first_clause + gate.inputs.size());
+	gate_hit_lemmas[{(QRP_ClauseID) clause_idx, s}] = lemma;
+	return lemma;
+}
+
 bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 
 	++statistics.num_core_axioms;
@@ -1370,14 +1407,28 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 	}
 
 	if (primary_type == 1) {
-		// initial term, careful, it's already negated
-		rup.write_clause(clause_database[current_id]);
-		get_grat_id[current_id] = -rup.num_clauses;
-
-		gman.open_rup_lemma(-rup.num_clauses);
+		/* Initial term T, careful, it's already negated. Its RUP lemma sets
+		 * the Tseitin variable c_C of every matrix clause C true, which
+		 * conflicts with the top-level clause (some clause is false). T must
+		 * cover every clause that is not tautological: hit it (T and C share
+		 * a literal l, then the clause (c_C, -l) is unit), or contain a
+		 * positive gate s = OR(L) with L contained in C (Qute's CEGAR
+		 * selectors), then the side lemma (-s, c_C) is unit (gate_hit_lemma). */
 		//memset(initial_term_chi, 0, qbf_num_vars+1);
 		unordered_set<OldLit> initial_term(clause_database[current_id].begin(),
 										   clause_database[current_id].end());
+		// the positive OR gates of T (negated: -s)
+		vector<OldVar> term_gates;
+		for (OldLit lit : clause_database[current_id]) {
+			auto it = gates.find(-lit);
+			if (lit < 0 && it != gates.end() && !it->second.is_and) {
+				term_gates.push_back(-lit);
+			}
+		}
+		// the hints of the lemma; side lemmas are written while they are
+		// collected, before the lemma itself
+		vector<GRAT_ClauseID> hints;
+		vector<size_t> positions;
 		GRAT_ClauseID current_clause = 0;
 		for (size_t clause_idx = 0; clause_idx < matrix.size(); ++clause_idx) {
 			vector<OldLit>& clause = matrix[clause_idx];
@@ -1386,18 +1437,26 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 				for (auto lit : clause) {
 					// initial_term is negated, so check for presence of -lit
 					if (initial_term.count(-lit)) {
-						gman.unit(current_clause + current_lit);
+						hints.push_back(current_clause + current_lit);
 						break;
 					} else {
 						++current_lit;
 					}
 				}
-				if (current_lit > clause.size()) {
+				bool covered = current_lit <= clause.size();
+				for (size_t i = 0; !covered && i < term_gates.size(); ++i) {
+					if (gate_inputs_in_clause(gates[term_gates[i]], clause, positions)) {
+						hints.push_back(gate_hit_lemma(term_gates[i], clause_idx, current_clause, positions));
+						covered = true;
+					}
+				}
+				if (!covered) {
 					// TODO: implement some incomplete heuristic in order to attempt to recover the satisfying assignment
 					// without that, the RUP lemma for this term would be invalid
-					std::cout << "ERROR: Non-hitting initial term with the id " << current_id << std::endl;
+					std::cout << "ERROR: Non-hitting initial term with the id " << current_id
+						<< ": it misses clause " << (clause_idx + 1) << " of the matrix" << std::endl;
 					if (verbosity > 1) {
-						std::cout << "Unsatisfied clause no. " << clause_idx << " is:" << std::endl;
+						std::cout << "Unsatisfied clause no. " << (clause_idx + 1) << " is:" << std::endl;
 						for (auto lit : clause) {
 							std::cout << lit << " ";
 						}
@@ -1408,6 +1467,10 @@ bool ProofTranslator::record_axiom(QRP_ClauseID current_id) {
 			}
 			current_clause += clause.size() + 1;
 		}
+		rup.write_clause(clause_database[current_id]);
+		get_grat_id[current_id] = -rup.num_clauses;
+		gman.open_rup_lemma(-rup.num_clauses);
+		gman.unit_sequence(hints);
 		gman.close_rup_lemma(num_cnf_clauses);
 
 		// On January 25th 2020, Qute did not record the existential reduction it performed

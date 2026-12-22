@@ -56,6 +56,7 @@ qcir-unused-gate.qcir      true   pass    # B22: qcir-gate-collision plus gate 1
 # qute-internal bb33953 with --model-generation cegar, or made by hand from one
 cegar-layout.qdimacs       true   pass    # layout.qdimacs of the Qute CEGAR tests: three selectors, none in the core
 cegar-gate-axiom.qdimacs   true   pass    # cegar-layout by hand: the proof resolves an initial term on gate 13 with the gate line o 14
+cegar-f119.qdimacs         true   pass    # a fuzz formula: initial terms hit clauses through gates, resolutions on gates with gate lines
 
 # Invalid traces (made by hand, or from buggy solvers); qrp2rup must reject them
 bad-reduce-primary.qdimacs      true   reject   # step 4 reduces the universal (primary) literal -1
@@ -68,3 +69,4 @@ bad-line-kind.qdimacs           true   reject=unknown.line.kind  # t1 with a lin
 bad-blank-line.qdimacs          true   reject=unknown.line.kind  # t1 with an empty line in the proof body, which qrp2rup read as an empty constraint with id 0
 bad-gate-axiom.qdimacs          true   reject=does.not.follow.from.a.Tseitin.clause  # cegar-gate-axiom with o 14 = (5, -13), not a Tseitin clause of 13 = or(3, 4)
 bad-gate-not-fresh.qdimacs      true   reject=not.fresh  # cegar-layout where gate 15 occurs in the line o 13 before x 15 (the reference checker check_trace.py accepts it)
+bad-gate-nonhitting.qdimacs     true   reject=Non-hitting.initial.term.with.the.id.23.*clause.8  # cegar-gate-axiom with 23 = {1, 7, 10, 13}: gate 13 = or(3, 4) covers clauses 1 and 6, clause 8 (8 9 6) is missed

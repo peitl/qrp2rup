@@ -120,6 +120,12 @@ public:
 	bool define_gate(const string& line);
 	// checks a definition line of a gate (o line), writes its RUP lemma
 	bool record_gate_axiom(QRP_ClauseID id, OldVar gate);
+	// for initial terms that cover a matrix clause through a gate (see
+	// record_axiom): the check, and the lemma (-s, c_C) by (clause index, s)
+	bool gate_inputs_in_clause(const Gate& gate, const vector<OldLit>& clause, vector<size_t>& positions);
+	GRAT_ClauseID gate_hit_lemma(OldVar s, size_t clause_idx, GRAT_ClauseID clause_start,
+			const vector<size_t>& positions);
+	unordered_map<ClauseVarPair, GRAT_ClauseID> gate_hit_lemmas;
 
 	unordered_map<QRP_ClauseID, vector<OldVar>> clause_database;
 	// initial terms as they were before the preventive reduction in
